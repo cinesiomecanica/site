@@ -71,6 +71,15 @@ input:focus{border-color:var(--au)}
   <div class="msg" id="msgNova"></div>
  </section>
 
+ <!-- link do e-mail expirado ou já usado -->
+ <section class="vista" id="vExp">
+  <h1>Este link <em>expirou</em></h1>
+  <p class="sub">O link do e-mail vale por pouco tempo e só funciona uma vez. Seu acesso continua garantido: peça um link novo aqui e crie a senha por ele.</p>
+  <form id="fExp" novalidate><label for="emailExp">Seu e-mail</label><input id="emailExp" type="email" autocomplete="email" inputmode="email" required><button class="btn" id="bExp" type="submit">Enviar novo link</button></form>
+  <div class="msg" id="msgExp"></div>
+  <button class="link" id="bExpEntrar" type="button">Já tenho senha, quero entrar</button>
+ </section>
+
  <!-- sem assinatura -->
  <section class="vista" id="vSem">
   <h1 id="titSem">Falta só <em>a assinatura</em></h1>
@@ -228,9 +237,22 @@ $('fNova').onsubmit = async e => {
   if (a.length < 6) return aviso($('msgNova'), 'A senha precisa ter pelo menos 6 caracteres.');
   if (a !== b) return aviso($('msgNova'), 'As senhas não são iguais.');
   const { error } = await sb.auth.updateUser({ password: a });
+  if (error && /session missing/i.test(error.message)) return ver('vExp');
   if (error) return aviso($('msgNova'), traduz(error.message));
   aviso($('msgNova'), 'Senha alterada!', 'ok'); setTimeout(depoisDoLogin, 800);
 };
+
+$('fExp').onsubmit = async e => {
+  e.preventDefault(); const email = $('emailExp').value.trim().toLowerCase(), b = $('bExp');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return aviso($('msgExp'), 'Digite o e-mail em que você recebeu o link.');
+  b.disabled = true;
+  try {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/entrar/?nova=1' });
+    if (error) return aviso($('msgExp'), /rate|seconds/i.test(error.message) ? 'Acabamos de enviar um link. Espere um minuto e tente de novo.' : traduz(error.message));
+    aviso($('msgExp'), 'Enviamos um link novo para ' + email + '. Abra o e-mail mais recente (veja também o spam) e toque no link logo: ele vale por pouco tempo e só uma vez.', 'ok');
+  } finally { b.disabled = false; }
+};
+$('bExpEntrar').onclick = () => { history.replaceState(null, '', '/entrar/'); trocaAba('entrar'); ver('vLogin'); };
 
 $('bRecheck').onclick = depoisDoLogin;
 for (const id of ['bSair1', 'bSair2']) $(id).onclick = async () => { await sb.auth.signOut(); trocaAba('entrar'); ver('vLogin'); };
@@ -239,7 +261,7 @@ sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') ver('vNova'); 
 if (/type=invite/.test(location.hash)) { $('titNova').innerHTML = 'Bem-vindo! Crie sua <em>senha</em>'; }
 if (TESTE) { trocaAba('criar'); cm('abriu_cadastro', 'teste'); }
 if (P.get('pago') === '1') cm('voltou_pagamento', P.get('pix') === '1' ? 'pix' : 'cartao');
-if (P.get('nova') === '1') ver('vNova');
+if (P.get('nova') === '1') ver((await usuario()) ? 'vNova' : 'vExp');   // sem sessão = link vencido ou já usado: não faz a pessoa digitar a senha à toa
 else {
   await depoisDoLogin();
   if (P.get('pago') === '1' && !(await usuario())) {
