@@ -112,6 +112,20 @@ const ARQ = {
 };
 const TENDAO = /tendon|aponeurosis|Iliotibial tract|Linea alba|ligament|intermuscular septum|Iliopectineal arch/i;
 const CARTILAGEM = /cartilage|disc\b|meniscus|labrum|symphysis/i;
+// sombra de contato gravada no modelo (1 byte por vértice, calculada fora do navegador): o quanto cada ponto fica encoberto pelos vizinhos
+const SB = { u: { value: new THREE.Vector2(0, 0.6) } };
+async function sombraDados() {
+  if (/[?&]contato=0/.test(location.search)) return;
+  try {
+    const buf = await (await fetch('modelo/sombra.bin')).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31424D53) return;
+    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), base = 8 + nh;
+    for (const n in MESH) { const m = MESH[n], g = m.geometry; if (!g || !g.attributes.position || m.userData.camada === 'insercoes') continue; const c = H[n], nv = g.attributes.position.count;
+      const a = c && c[1] === nv ? new Uint8Array(buf, base + c[0], nv) : new Uint8Array(nv).fill(255); g.setAttribute('sbV', new THREE.BufferAttribute(a, 1, true)); }
+    let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on; } catch (e) {}
+    for (const [n, cl] of cls) { const at = MESH[n] && MESH[n].geometry.attributes.sbV; if (at) cl.geometry.setAttribute('sbV', at); }
+    SB.u.value.set(1, vivo ? 0.42 : 0.6); sujar(4);   // no computador já existe a oclusão calculada ao vivo: a gravada entra mais leve
+  } catch (e) { console.warn('sombra de contato', e); }
+}
 const SELDIM = { value: 0, alvo: 0 };   // quanto o resto do corpo está apagado (0 a 1) enquanto há uma estrutura escolhida
 const APAGA = `
 if (uDim > 0.0 && uSelf < 0.5) { float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(lum * (0.64 - 0.24 * min(lum, 1.0))) * vec3(0.97, 0.96, 1.07), uDim); }`;
@@ -157,7 +171,7 @@ await carregar('ossos', 0, 35);
 const EIXO = new THREE.Box3().setFromObject(CAMADAS.ossos).getCenter(new THREE.Vector3());   // eixo do corpo (x, z)
 $('cTxt').textContent = 'Carregando os músculos…';
 await cargaMusc;
-$('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450);
+$('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombraDados();
 setTimeout(() => { $('dica').style.opacity = 0; }, 6000);
 // camadas extras ficam para quando forem ligadas
 async function garantir(c) { if (!CAMADAS[c]) { await carregar(c, 0, 100); } }
@@ -1413,7 +1427,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (fib) transformed = fibPos;`);
       fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
     };
-    mat.customProgramCacheKey = () => 'fibra22';
+    mat.customProgramCacheKey = () => 'fibra24';
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -1425,7 +1439,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     if (nm) { const N = new THREE.Matrix3().getNormalMatrix(m.matrixWorld), v = new V3(), a = new Float32Array(nm.count * 3); for (let i = 0; i < nm.count; i++) { v.set(nm.getX(i), nm.getY(i), nm.getZ(i)).applyMatrix3(N).normalize(); a[3 * i] = v.x; a[3 * i + 1] = v.y; a[3 * i + 2] = v.z; } g.setAttribute('normal', new THREE.BufferAttribute(a, 3)); }
     if (m.geometry.index) g.setIndex(m.geometry.index); if (!nm) g.computeVertexNormals();
     g.setAttribute('skinIndex', new THREE.BufferAttribute(r.idx, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(r.wt, 4));
-    if (m.geometry.attributes.fibS) g.setAttribute('fibS', m.geometry.attributes.fibS);   // coordenadas das fibras (mesma ordem de vértices)
+    if (m.geometry.attributes.fibS) g.setAttribute('fibS', m.geometry.attributes.fibS); if (m.geometry.attributes.sbV) g.setAttribute('sbV', m.geometry.attributes.sbV);   // coordenadas das fibras (mesma ordem de vértices)
     let mat = m.material;
     if (r.fib) {
       g.setAttribute('aOP', new THREE.BufferAttribute(r.fib.op, 3)); g.setAttribute('aIP', new THREE.BufferAttribute(r.fib.ip, 3));
@@ -3746,22 +3760,24 @@ document.querySelector('.cred').addEventListener('click', mostrarCreditos);
 // vale igual em repouso, em postura e em movimento.
 function fibMaterial(m) {
   if (m.userData.fib) return; m.userData.fib = true; const U = fibU(m);
-  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib16'; m.needsUpdate = true;
+  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib18'; m.needsUpdate = true;
 }
 function relMaterial(m, forca) {   // realce do relevo para o que não é músculo (ossos, cartilagens, ligamentos)
   const u = { value: new THREE.Vector2(forca * (FIB.rel.value.x > 0 ? 1 : 0), 1 / 260) }; m.userData.uSelf = { value: 0 };
-  m.onBeforeCompile = sh => { sh.uniforms.uRel = u; sh.uniforms.uDim = SELDIM; sh.uniforms.uSelf = m.userData.uSelf;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRel; uniform float uDim, uSelf;').replace('#include <opaque_fragment>', '#include <opaque_fragment>' + APAGA).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  m.onBeforeCompile = sh => { sh.uniforms.uRel = u; sh.uniforms.uDim = SELDIM; sh.uniforms.uSelf = m.userData.uSelf; sh.uniforms.uSb = SB.u;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSb = sbV;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRel, uSb; uniform float uDim, uSelf; varying float vSb;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);').replace('#include <opaque_fragment>', '#include <opaque_fragment>' + APAGA).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uRel.x > 0.0) { vec3 rpx = dFdx(-vViewPosition), rpy = dFdy(-vViewPosition), rnx = dFdx(normal), rny = dFdy(normal);
   float curv = (dot(rnx, rpx) + dot(rny, rpy)) / max(dot(rpx, rpx) + dot(rpy, rpy), 1e-12);
   float rk = clamp(curv * uRel.y, -1.0, 1.0); diffuseColor.rgb *= max(0.5, 1.0 + uRel.x * (rk < 0.0 ? 1.1 * rk : 0.35 * rk)); }`); };
-  m.customProgramCacheKey = () => 'rel3'; m.needsUpdate = true;
+  m.customProgramCacheKey = () => 'rel5'; m.needsUpdate = true;
 }
 function fibShader(sh, U) {   // realce do relevo + veios das fibras (também é chamada pelos músculos que se deformam com o esqueleto)
-    sh.uniforms.uFib = FIB.u; sh.uniforms.uRel = FIB.rel; sh.uniforms.uDim = SELDIM; sh.uniforms.uLeve = FIB.leve; Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fibS; varying vec2 vFibS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibS = fibS;');
+    sh.uniforms.uFib = FIB.u; sh.uniforms.uRel = FIB.rel; sh.uniforms.uDim = SELDIM; sh.uniforms.uLeve = FIB.leve; sh.uniforms.uSb = SB.u; Object.assign(sh.uniforms, U);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fibS; varying vec2 vFibS; attribute float sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibS = fibS; vSb = sbV;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uFib, uDim, uSelf, uLeve; uniform vec2 uRel; uniform vec4 uFP, uFT; varying vec2 vFibS;
+uniform float uFib, uDim, uSelf, uLeve; uniform vec2 uRel, uSb; uniform vec4 uFP, uFT; varying vec2 vFibS; varying float vSb;
 float fibH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float fibN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fibH(i), fibH(i + vec3(1,0,0)), f.x), mix(fibH(i + vec3(0,1,0)), fibH(i + vec3(1,1,0)), f.x), f.y),
