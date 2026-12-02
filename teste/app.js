@@ -1429,7 +1429,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (fib) transformed = fibPos;`);
       fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
     };
-    mat.customProgramCacheKey = () => 'fibra26';
+    mat.customProgramCacheKey = () => 'fibra27';
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -3762,7 +3762,7 @@ document.querySelector('.cred').addEventListener('click', mostrarCreditos);
 // vale igual em repouso, em postura e em movimento.
 function fibMaterial(m) {
   if (m.userData.fib) return; m.userData.fib = true; const U = fibU(m);
-  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib20'; m.needsUpdate = true;
+  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib21'; m.needsUpdate = true;
 }
 function relMaterial(m, forca) {   // realce do relevo para o que não é músculo (ossos, cartilagens, ligamentos)
   const u = { value: new THREE.Vector2(forca * (FIB.rel.value.x > 0 ? 1 : 0), 1 / 260) }; m.userData.uSelf = { value: 0 };
@@ -3798,8 +3798,8 @@ if (uFib > 0.0 && uFP.w > 1.5) {
   float fl = fibN(vec3(x * 80.0 + 1.9, 0.37, 0.11));
   float f330 = fibN(vec3(x * 330.0, 0.37, 0.11)); f330 = mix(f330, smoothstep(0.32, 0.68, f330), 0.65);   // feixes com borda definida, não manchas
   fibv = (f330 - 0.5) * 0.62 * fibk + (uLeve < 0.5 ? (smoothstep(0.3, 0.7, fibN(vec3(x * 1100.0 + 3.7, 0.37, 0.11))) - 0.5) * 0.62 * fk2 : 0.0) + (fl - 0.5) * 0.55 * fibk0;
-  diffuseColor.rgb *= mix(1.0, 0.72 + 0.32 * fibh, fibkg);   // sulcos finos: só de perto, senão viram pontilhado
-  diffuseColor.rgb = diffuseColor.rgb * (1.0 + (0.6 - 0.25 * uFP.x) * fibv) + vec3(0.17, 0.075, 0.065) * max(fibv, 0.0) * (1.0 - uFP.x);   // veios claros rosados entre os escuros (no tendão, só claro e escuro)
+  diffuseColor.rgb *= mix(1.0, 0.72 - 0.10 * uFP.x + (0.32 + 0.10 * uFP.x) * fibh, fibkg);   // sulcos finos: só de perto, senão viram pontilhado
+  diffuseColor.rgb = diffuseColor.rgb * (1.0 + (0.6 + 0.1 * uFP.x) * fibv) + vec3(0.17, 0.075, 0.065) * max(fibv, 0.0) * (1.0 - uFP.x);   // veios claros rosados entre os escuros (no tendão, só claro e escuro)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.70, 0.63), 0.34 * fibt * fibkg);   // linha clara: tendão no meio da pena
   float te = vFibS.y; fibtk = max(smoothstep(0.90 + 0.08 * fl, 1.02, te), 1.0 - smoothstep(-0.02, 0.10 - 0.08 * fl, te));
   // onde a ponta do músculo encosta no osso (distância gravada no modelo) ele já é tendão: a faixa clara acompanha a inserção de verdade
@@ -3807,7 +3807,7 @@ if (uFib > 0.0 && uFP.w > 1.5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.66, 0.58) * (0.92 + 0.25 * fibv), 0.7 * fibtk); }`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + BORDA + APAGA)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, clamp(0.44 - 0.2 * fibv, 0.36, 0.6), max(fibk, fibk0) * (1.0 - fibtk));   // brilho de tecido úmido, mais vivo nos veios claros`)
+roughnessFactor = mix(roughnessFactor, clamp(0.40 - 0.03 * uFP.x - 0.22 * fibv, 0.30, 0.6), max(fibk, fibk0) * (1.0 - 0.6 * fibtk));   // brilho de tecido úmido, mais vivo nos veios claros`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uRel.x > 0.0) {   // realce do relevo que o modelo já traz esculpido (feixes, sulcos entre ventres): sulco escurece, crista clareia
   vec3 rpx = dFdx(-vViewPosition), rpy = dFdy(-vViewPosition), rnx = dFdx(normal), rny = dFdy(normal);
