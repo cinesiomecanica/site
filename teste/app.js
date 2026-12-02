@@ -117,10 +117,10 @@ const SB = { u: { value: new THREE.Vector2(0, 0.6) } };
 async function sombraDados() {
   if (/[?&]contato=0/.test(location.search)) return;
   try {
-    const buf = await (await fetch('modelo/sombra.bin')).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31424D53) return;
+    const buf = await (await fetch('modelo/sombra.bin')).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x32424D53) return;   // 'SMB2': por vértice, sombra de contato e distância ao osso mais próximo (0–20 mm)
     const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), base = 8 + nh;
     for (const n in MESH) { const m = MESH[n], g = m.geometry; if (!g || !g.attributes.position || m.userData.camada === 'insercoes') continue; const c = H[n], nv = g.attributes.position.count;
-      const a = c && c[1] === nv ? new Uint8Array(buf, base + c[0], nv) : new Uint8Array(nv).fill(255); g.setAttribute('sbV', new THREE.BufferAttribute(a, 1, true)); }
+      const a = c && c[1] === nv ? new Uint8Array(buf, base + 2 * c[0], 2 * nv) : new Uint8Array(2 * nv).fill(255); g.setAttribute('sbV', new THREE.BufferAttribute(a, 2, true)); }
     let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on; } catch (e) {}
     for (const [n, cl] of cls) { const at = MESH[n] && MESH[n].geometry.attributes.sbV; if (at) cl.geometry.setAttribute('sbV', at); }
     SB.u.value.set(1, vivo ? 0.42 : 0.6); sujar(4);   // no computador já existe a oclusão calculada ao vivo: a gravada entra mais leve
@@ -1427,7 +1427,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (fib) transformed = fibPos;`);
       fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
     };
-    mat.customProgramCacheKey = () => 'fibra24';
+    mat.customProgramCacheKey = () => 'fibra25';
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -3760,24 +3760,24 @@ document.querySelector('.cred').addEventListener('click', mostrarCreditos);
 // vale igual em repouso, em postura e em movimento.
 function fibMaterial(m) {
   if (m.userData.fib) return; m.userData.fib = true; const U = fibU(m);
-  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib18'; m.needsUpdate = true;
+  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib19'; m.needsUpdate = true;
 }
 function relMaterial(m, forca) {   // realce do relevo para o que não é músculo (ossos, cartilagens, ligamentos)
   const u = { value: new THREE.Vector2(forca * (FIB.rel.value.x > 0 ? 1 : 0), 1 / 260) }; m.userData.uSelf = { value: 0 };
   m.onBeforeCompile = sh => { sh.uniforms.uRel = u; sh.uniforms.uDim = SELDIM; sh.uniforms.uSelf = m.userData.uSelf; sh.uniforms.uSb = SB.u;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSb = sbV;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSb = sbV.x;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRel, uSb; uniform float uDim, uSelf; varying float vSb;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);').replace('#include <opaque_fragment>', '#include <opaque_fragment>' + APAGA).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uRel.x > 0.0) { vec3 rpx = dFdx(-vViewPosition), rpy = dFdy(-vViewPosition), rnx = dFdx(normal), rny = dFdy(normal);
   float curv = (dot(rnx, rpx) + dot(rny, rpy)) / max(dot(rpx, rpx) + dot(rpy, rpy), 1e-12);
   float rk = clamp(curv * uRel.y, -1.0, 1.0); diffuseColor.rgb *= max(0.5, 1.0 + uRel.x * (rk < 0.0 ? 1.1 * rk : 0.35 * rk)); }`); };
-  m.customProgramCacheKey = () => 'rel5'; m.needsUpdate = true;
+  m.customProgramCacheKey = () => 'rel6'; m.needsUpdate = true;
 }
 function fibShader(sh, U) {   // realce do relevo + veios das fibras (também é chamada pelos músculos que se deformam com o esqueleto)
     sh.uniforms.uFib = FIB.u; sh.uniforms.uRel = FIB.rel; sh.uniforms.uDim = SELDIM; sh.uniforms.uLeve = FIB.leve; sh.uniforms.uSb = SB.u; Object.assign(sh.uniforms, U);
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);');
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fibS; varying vec2 vFibS; attribute float sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibS = fibS; vSb = sbV;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fibS; varying vec2 vFibS; attribute vec2 sbV; varying float vSb, vDo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibS = fibS; vSb = sbV.x; vDo = sbV.y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uFib, uDim, uSelf, uLeve; uniform vec2 uRel, uSb; uniform vec4 uFP, uFT; varying vec2 vFibS; varying float vSb;
+uniform float uFib, uDim, uSelf, uLeve; uniform vec2 uRel, uSb; uniform vec4 uFP, uFT; varying vec2 vFibS; varying float vSb, vDo;
 float fibH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float fibN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fibH(i), fibH(i + vec3(1,0,0)), f.x), mix(fibH(i + vec3(0,1,0)), fibH(i + vec3(1,1,0)), f.x), f.y),
@@ -3798,7 +3798,9 @@ if (uFib > 0.0 && uFP.w > 1.5) {
   diffuseColor.rgb *= mix(1.0, 0.72 + 0.32 * fibh, fibkg);   // sulcos finos: só de perto, senão viram pontilhado
   diffuseColor.rgb = diffuseColor.rgb * (1.0 + (0.6 - 0.25 * uFP.x) * fibv) + vec3(0.17, 0.075, 0.065) * max(fibv, 0.0) * (1.0 - uFP.x);   // veios claros rosados entre os escuros (no tendão, só claro e escuro)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.70, 0.63), 0.34 * fibt * fibkg);   // linha clara: tendão no meio da pena
-  float te = vFibS.y; fibtk = (1.0 - uFP.x) * fibk0 * max(smoothstep(0.90 + 0.08 * fl, 1.02, te), 1.0 - smoothstep(-0.02, 0.10 - 0.08 * fl, te));   // perto das pontas, o vermelho passa para o tom claro do tendão, em línguas irregulares
+  float te = vFibS.y; fibtk = max(smoothstep(0.90 + 0.08 * fl, 1.02, te), 1.0 - smoothstep(-0.02, 0.10 - 0.08 * fl, te));
+  // onde a ponta do músculo encosta no osso (distância gravada no modelo) ele já é tendão: a faixa clara acompanha a inserção de verdade
+  fibtk = max(fibtk, uSb.x * (1.0 - smoothstep(0.12 + 0.2 * fl, 0.5 + 0.2 * fl, vDo)) * max(smoothstep(0.66, 0.92, te), 1.0 - smoothstep(0.08, 0.34, te))); fibtk *= (1.0 - uFP.x) * fibk0;   // perto das pontas, o vermelho passa para o tom claro do tendão, em línguas irregulares
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.66, 0.58) * (0.92 + 0.25 * fibv), 0.7 * fibtk); }`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + APAGA)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
