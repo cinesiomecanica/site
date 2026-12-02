@@ -1165,15 +1165,6 @@ function* pesosGen(d) {
           alisarFib();
         }
         modo += '+leque';
-        if (pq && /Gluteus maximus/i.test(id)) {
-          // capa da cabeça do úmero: em vez de esticar em linha reta, gira em volta do centro da cabeça (ossos intermediários), fração pela fibra
-          const cuff = /spinatus|Teres minor|Subscapularis/i.test(id);   // manguito: o ventre fica colado na escápula; só o trecho que cruza a articulação gira com o úmero
-          for (let i = 0; i < n; i++) { if (inI[i]) continue; const f = cuff ? suave(0.5, 1.0, Math.max(0, fib.s[i])) : suave(0.0, 0.85, Math.max(0, fib.s[i])); nc = 0; cadeia(pq, pq.a === sI ? 1 - f : f, 1, w[3 * i], w[3 * i + 1], w[3 * i + 2], false);
-            let tot = 0; idx.fill(0, 4 * i, 4 * i + 4); wt.fill(0, 4 * i, 4 * i + 4);
-            for (let k = 0; k < 4; k++) { let m = -1; for (let t = 0; t < nc; t++) if (cp[t] > 0 && (m < 0 || cp[t] > cp[m])) m = t; if (m < 0) break; idx[4 * i + k] = cb[m]; wt[4 * i + k] = cp[m]; tot += cp[m]; cp[m] = -1; }
-            for (let k = 0; k < 4; k++) wt[4 * i + k] /= tot || 1; nc = 0; }
-          fib = null; modo += '+capa';
-        }
       }
     }
     if (!fib && (modo === 'eixo' || modo === 'misto') && sB > 0) {
@@ -1374,13 +1365,14 @@ const POSE = (() => {
     let pe = 2, err = 1e9; for (let p = 2; p <= 4.01; p += 0.25) { let e2 = 0; for (const [ux, uz] of env) e2 += ((ux ** p + uz ** p) ** (1 / p) - 1) ** 2; if (e2 < err) { err = e2; pe = p; } }
     TX.y.value.set(y0, 1 / dy, 0, pe); TX.pe = pe; const ym = (y0 + y1) / 2; TX.j = S.FY.reduce((b, y, j) => Math.abs(y - ym) < Math.abs(S.FY[b] - ym) ? j : b, 0);
   }
-  function materialFibra(om, lim, torx) {
-    const mat = om.clone(); mat.color = om.color; mat.emissive = om.emissive; const uLim = { value: new THREE.Vector4(...lim) }; torax(); mat.userData.fibLim = lim; mat.userData.torx = !!torx;
+  const PV = { m: { value: new THREE.Matrix4() }, mi: { value: new THREE.Matrix4() } };   // referencial da pelve (para a esfera do quadril)
+  function materialFibra(om, lim, torx, esf) {
+    const mat = om.clone(); mat.color = om.color; mat.emissive = om.emissive; const uLim = { value: new THREE.Vector4(...lim) }; torax(); mat.userData.fibLim = lim; mat.userData.torx = !!torx; mat.userData.esf = esf || null;
     mat.onBeforeCompile = sh => {
-      sh.uniforms.uFibW = uLim; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? 1 : 0 };
+      sh.uniforms.uFibW = uLim; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? 1 : 0 }; sh.uniforms.uEsf = { value: new THREE.Vector4(esf ? esf.x : 0, esf ? esf.y : 0, esf ? esf.z : 0, esf ? 1 : 0) }; sh.uniforms.uPvM = PV.m; sh.uniforms.uPvMi = PV.mi;
       sh.vertexShader = sh.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>
-attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; uniform vec4 uFibW; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi;
+attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; uniform vec4 uFibW; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi; uniform vec4 uEsf;
 vec3 txE(float y) { float t = clamp((y - uTxY.x) * uTxY.y, 0.0, 14.999); int j = int(floor(t)); return mix(uTx[j], uTx[j + 1], t - float(j)); }
 float txQ(vec3 p) { vec3 e = txE(p.y); vec2 d = abs(vec2(p.x / e.y, (p.z - e.x) / e.z)) + 1e-5; return pow(pow(d.x, uTxY.w) + pow(d.y, uTxY.w), 1.0 / uTxY.w); }
 vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) * sn + ax * dot(ax, v) * (1.0 - cs); }`)
@@ -1410,12 +1402,17 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       float q0 = txQ(position), qm = min(q0, 1.04 + 0.3 * clamp(q0 - 1.04, 0.0, 0.25)), q1 = max(txQ(pl), 0.2);
       if (q1 < qm && some > 0.0) { vec3 e = txE(pl.y); float kk = mix(1.0, qm / q1, some); pl.x *= kk; pl.z = e.x + (pl.z - e.x) * kk; fibPos = (uTxM * vec4(pl, 1.0)).xyz; }
     }
+    // quadril: o glúteo esticado contorna a articulação (fica à distância que tinha do centro do quadril) em vez de cortar caminho por dentro dela
+    if (uEsf.w > 0.5) {
+      vec3 pl = (uPvMi * vec4(fibPos, 1.0)).xyz - uEsf.xyz; float r1 = max(length(pl), 1e-4), r0 = length(position - uEsf.xyz) * 0.92 * mix(1.0, 0.6, clamp(-pl.y / r1, 0.0, 1.0));   // por baixo do quadril a camada é mais fina que atrás
+      if (r1 < r0) { pl *= mix(1.0, r0 / r1, 1.0 - wi); fibPos = (uPvM * vec4(pl + uEsf.xyz, 1.0)).xyz; }
+    }
   }`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   if (fib) transformed = fibPos;`);
       fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
     };
-    mat.customProgramCacheKey = () => 'fibra19';
+    mat.customProgramCacheKey = () => 'fibra21';
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -1433,7 +1430,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       g.setAttribute('aOP', new THREE.BufferAttribute(r.fib.op, 3)); g.setAttribute('aIP', new THREE.BufferAttribute(r.fib.ip, 3));
       g.setAttribute('aIB', new THREE.BufferAttribute(r.fib.ib, 4)); g.setAttribute('aIW', new THREE.BufferAttribute(r.fib.iw, 4)); g.setAttribute('aS', new THREE.BufferAttribute(r.fib.s, 1));
       // músculos que cobrem a cabeça do úmero (deltoide e manguito): quase todo o corpo do músculo acompanha o úmero
-      mat = materialFibra(m.material, /spinatus|Teres minor|Subscapularis/i.test(E[n].b || n) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(E[n].b || n) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(E[n].b || n));   // só os grandes músculos que cobrem o gradil costal contornam as costelas
+      mat = materialFibra(m.material, /spinatus|Teres minor|Subscapularis/i.test(E[n].b || n) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(E[n].b || n) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(E[n].b || n), /Gluteus maximus/i.test(E[n].b || n) ? S.H[E[n].l === 'esquerdo' ? 'e' : 'd'] : null);   // só os grandes músculos que cobrem o gradil costal contornam as costelas
     }
     c = new THREE.SkinnedMesh(g, mat); c.bind(S.esq, new M4()); c.receiveShadow = true; c.castShadow = !r.fib;   // os músculos deformados pelas fibras ainda não projetam sombra (a sombra não acompanharia a deformação)
     if (r.fib) { const om = m.material; c.onBeforeRender = () => { mat.opacity = om.opacity; mat.transparent = om.transparent; mat.depthWrite = om.depthWrite; mat.emissiveIntensity = om.emissiveIntensity; mat.visible = om.visible; }; } c.frustumCulled = false; c.name = n; c.visible = false; c.userData.camada = m.userData.camada;
@@ -1543,12 +1540,13 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     }
     if (mv.calc) {   // elevação dos calcanhares: o pé gira sobre a cabeça dos metatarsos e o corpo sobe junto
       const R = l => em(S.MTP[l], rX(mv.calc)), D = tra(S.A.d.clone().applyMatrix4(R('d')), S.A.d);
-      for (const key of Object.keys(M)) if (!/^(pe|dedos)/.test(key)) M[key].premultiply(D);
+      for (const key of Object.keys(M)) if (!/^(pe|dedos)[de]$/.test(key)) M[key].premultiply(D);   // só os pés ficam; pelve e pernas (que também começam com "pe") sobem com o corpo
       for (const [l] of LADOS) M['pe' + l] = R(l).multiply(M['pe' + l]);
     }
     S.M = M;
     S.SEGN.forEach((s, i) => S.bones[i].matrixWorld.copy(M[s] || I));
     S.FM.forEach((e, j) => S.bones[S.SEGN.length + j].matrixWorld.fromArray(e));
+    PV.m.value.copy(M.pelve); PV.mi.value.copy(M.pelve).invert();
     if (TX.ok && S.FM[TX.j]) { TX.m.value.fromArray(S.FM[TX.j]); TX.mi.value.copy(TX.m.value).invert(); TX.y.value.z = 1; }
     // intermediários: o segmento de cima girado 1/4, 1/2 e 3/4 do caminho até o de baixo, em torno do pivô da articulação
     const base = S.SEGN.length + S.FM.length, q = new THREE.Quaternion(), qi = new THREE.Quaternion(), pos = new V3(), esc = new V3(), Ma = new M4(), Rl = new M4();
@@ -1685,7 +1683,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
   const alvos = () => S.ativo ? [...S.usar].map(n => S.clones.get(n)).filter(c => c && c.visible) : [];
   return { S, pele, iniciar, sair, sinc, aplicar, animar, tick, rotulos, leituraHTML, atualizarFerr, alvos, setTodos(on) { usar(S.musculos || [], on); aplicar(S.k); },
-    get TX() { return TX; }, get ativo() { return S.ativo; }, get pronta() { return !!S.peleOk; }, parar() { S.anim = null; },
+    get TX() { return TX; }, get PV() { return PV; }, get ativo() { return S.ativo; }, get pronta() { return !!S.peleOk; }, parar() { S.anim = null; },
     // laço contínuo (marcha): fase de 0 a 1 que avança sozinha; pausa e velocidade sem perder a fase
     laco(dur, fase) { S.anim = null; S.loop = { t: performance.now(), dur, fase: fase ?? (S.loop ? S.loop.fase : 0), pausa: false }; },
     pausarLaco(p) { if (S.loop) { S.loop.pausa = p; S.loop.t = performance.now(); } },
