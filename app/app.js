@@ -1368,7 +1368,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     }
     if (mv.calc) {   // elevação dos calcanhares: o pé gira sobre a cabeça dos metatarsos e o corpo sobe junto
       const R = l => em(S.MTP[l], rX(mv.calc)), D = tra(S.A.d.clone().applyMatrix4(R('d')), S.A.d);
-      for (const key of Object.keys(M)) if (!/^(pe|dedos)/.test(key)) M[key].premultiply(D);
+      for (const key of Object.keys(M)) if (!/^(pe|dedos)[de]$/.test(key)) M[key].premultiply(D);   // só os pés ficam; pelve e pernas (que também começam com "pe") sobem com o corpo
       for (const [l] of LADOS) M['pe' + l] = R(l).multiply(M['pe' + l]);
     }
     S.M = M;
