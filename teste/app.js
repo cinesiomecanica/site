@@ -1392,7 +1392,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     fibPos = Op + aS * c1 + fibRot(d, ax, sn, cs) * mix(1.0, clamp(sqrt(L0 / L1), 0.8, 1.35), clamp(aS, 0.0, 1.0));
     objectNormal = fibRot(normalize(Ro * normal), ax, sn, cs);
     // nas pontas, a fibra entrega o controle ao osso: perto do tendão o músculo gira junto com o osso de inserção, perto da origem com o de origem
-    float wi = smoothstep(uFibW.z, uFibW.w, aS), wo = 1.0 - smoothstep(uFibW.x, uFibW.y, aS);
+    float wi = smoothstep(uFibW.z, uFibW.w, aS) * (1.0 - smoothstep(0.04, 0.10, length(position - aIP))), wo = 1.0 - smoothstep(uFibW.x, uFibW.y, aS);   // só os últimos centímetros antes do tendão giram rígidos com o osso (num músculo longo, o resto segue a fibra)
     fibPos = mix(fibPos, (MoB * vec4(position, 1.0)).xyz, wo); objectNormal = normalize(mix(objectNormal, mat3(MoB) * normal, wo));
     fibPos = mix(fibPos, (MiB * vec4(position, 1.0)).xyz, wi); objectNormal = normalize(mix(objectNormal, mat3(MiB) * normal, wi));
     // caixa torácica: o músculo esticado contorna as costelas em vez de atravessá-las (medido no referencial do tórax, que pode estar inclinado)
@@ -1412,7 +1412,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (fib) transformed = fibPos;`);
       fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
     };
-    mat.customProgramCacheKey = () => 'fibra21';
+    mat.customProgramCacheKey = () => 'fibra22';
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -1512,7 +1512,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
         .multiply(em(S.pUR[l], new M4().makeRotationAxis(S.eUR[l], phi * RAD))).multiply(em(S.ac[l], rX(-phi * 0.2))).multiply(em(S.Cs[l], rZ(sg * g('esc', 'rotInf', l)).multiply(rX(g('esc', 'tilt', l)))));   // rotação para cima em torno da acromioclavicular
       { // o ângulo inferior não pode sair do gradil costal: se passar, a escápula gira em torno do eixo vertical da acromioclavicular (contorna o tórax)
         const ac1 = S.ac[l].clone().applyMatrix4(Me), fora = b => { const p = S.inf[l].clone().applyMatrix4(em(ac1, rY(sg * b)).multiply(Me)); return Math.abs(p.x) - S.torX[l]; };
-        if (fora(0) > 0) { let a = 0, bb = 50; if (fora(bb) > 0) bb = -50; for (let it = 0; it < 18; it++) { const m = (a + bb) / 2; if (fora(m) > 0) a = m; else bb = m; } Me.premultiply(em(ac1, rY(sg * bb))); }
+        if (fora(0) > 0) { let a = 0, bb = 22; if (fora(bb) <= 0) for (let it = 0; it < 18; it++) { const m = (a + bb) / 2; if (fora(m) > 0) a = m; else bb = m; } Me.premultiply(em(ac1, rY(sg * bb))); }   // no máximo 22°: a escápula continua atrás e ao lado do tórax, não vai para a frente
       }
       M['esc' + l] = Me;
       const Rel = RelL || rY(sg * (om.a || 0)).multiply(rZ(-sg * (om.b || 0))).multiply(rY(sg * ((om.r || 0) - rl)));
