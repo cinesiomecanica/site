@@ -1515,7 +1515,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     for (const [l, , sg] of LADOS) {
       const lado = !mv.lado || mv.lado === l, PL = mv.L ? mv.L[l] || {} : null, v = k => PL ? PL[k] || 0 : lado ? mv[k] || 0 : 0;
       // ombro: plano de elevação (0 = frontal/abdução, 90 = sagital/flexão), elevação no plano e rotação axial (medial +)
-      let om = lado && mv.omb ? mv.omb : mv.flex && lado ? { a: 90, b: mv.flex, puro: 1 } : mv.abd && lado ? { a: 0, b: mv.abd, rl: 1 } : { a: 0, b: 0 }, RelL = null;
+      let om = lado && mv.omb ? mv.omb : mv.flex && lado ? { a: 90, b: mv.flex, puro: mv.agach ? 0 : 1 } : mv.abd && lado ? { a: 0, b: mv.abd, rl: 1 } : { a: 0, b: 0 }, RelL = null;
       if (PL) {   // modo livre: flexão, abdução e rotação ao mesmo tempo; o ritmo escapuloumeral sai da elevação resultante
         RelL = rX(-(PL.ombF || 0)).multiply(rZ(-sg * (PL.ombA || 0))).multiply(rY(sg * (PL.ombR || 0)));
         const vd = new V3(0, -1, 0).applyMatrix4(RelL), b = Math.acos(Math.max(-1, Math.min(1, -vd.y))) / RAD, a = Math.atan2(Math.abs(vd.z), Math.abs(vd.x) + 1e-6) / RAD;
