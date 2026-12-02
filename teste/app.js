@@ -1029,8 +1029,9 @@ function* pesosGen(d) {
         if (sA === sB) modo = 'rigido';
         else if (dif <= 1) modo = 'eixo';
         else { modo = 'cadeia'; const n0 = Math.min(A.n, B.n), n1 = Math.max(A.n, B.n), o0 = A.n === n0 ? sA : sB;
-          if (n0 === 0 && [...parMap.values()].some(p => p.a === o0 && (p.ombro || p.quad))) bi = { o: o0 };   // a primeira articulação (ombro ou quadril) é resolvida por fibras retas; o resto da cadeia, pelos ossos seguintes
-          info.forEach((f, s) => { if (f.t === 'membro' && (f.c === ca || f.c === '*') && f.n >= (bi ? 1 : n0) && f.n <= n1) livre[s] = 1; }); }
+          if ((n0 === 0 && [...parMap.values()].some(p => p.a === o0 && (p.ombro || p.quad))) || (n1 >= 3 && /^umero/.test(['campo', ...segs][o0] || ''))) bi = { o: o0 };   // também os músculos do antebraço que nascem no úmero e vão até a mão   // a primeira articulação (ombro ou quadril) é resolvida por fibras retas; o resto da cadeia, pelos ossos seguintes
+          info.forEach((f, s) => { if (f.t === 'membro' && (f.c === ca || f.c === '*') && f.n >= (bi ? info[o0].n + 1 : n0) && f.n <= n1) livre[s] = 1; });
+          if (/carpi ulnaris/i.test(id)) ['campo', ...segs].forEach((nm, s) => { if (/^radio/.test(nm)) livre[s] = 0; }); }   // flexor e extensor ulnar do carpo correm pela ulna: não seguem o rádio na pronação
       } else if (A.t !== B.t) { modo = 'misto'; info.forEach((f, s) => { if (f.t === 'tronco' || f.c === '*') livre[s] = 1; }); if (A.t === 'membro') { const t = sA; sA = sB; sB = t; lo = hi + (hi = lo, 0); ptB = tip(0); } }
       else if (A.t === 'tronco' && B.t === 'tronco') { soTronco = true; info.forEach((f, s) => { if (f.t === 'tronco' || f.c === '*') livre[s] = 1; }); }   // músculo do tronco: nunca segue a escápula nem o braço, mesmo passando por baixo deles
       if (/^Iliopectineal arch/.test(id)) { const pv = idxSeg.get('pelve'); if (pv != null) { modo = 'rigido'; sA = sB = pv; bi = null; } }   // faixa de fáscia da pelve
@@ -1256,7 +1257,7 @@ const POSE = (() => {
       S.sc[l] = ponta(cla, 0, -lat, 0.01); S.ac[l] = ponta(cla, 0, lat, 0.01);
       { // rotação para cima no plano da escápula (o plano fica ~35° à frente do plano frontal): o ângulo inferior contorna o tórax em vez de sair dele
         const inf = ponta(esc, 1, -1, 0.006), [, eyT] = faixa(esc, 1), raiz = ponta(esc, 0, -lat, 0.006, (x, y) => y > (inf.y + eyT) / 2);
-        const n = raiz.clone().sub(inf).cross(S.ac[l].clone().sub(inf)).normalize(), piv = raiz.clone().lerp(S.ac[l], 0.42);
+        const n = raiz.clone().sub(inf).cross(S.ac[l].clone().sub(inf)).normalize(), piv = raiz.clone().lerp(S.ac[l], 0.2);   // centro do giro perto da raiz da espinha: a borda medial quase não se afasta da coluna
         const t = inf.clone().sub(piv).applyAxisAngle(n, 0.1).add(piv); if ((t.x - inf.x) * lat < 0) n.negate();
         S.eUR = S.eUR || {}; S.pUR = S.pUR || {}; S.eUR[l] = n; S.pUR[l] = piv; S.raizE = S.raizE || {}; S.raizE[l] = raiz;
         let tx = 0; for (const nn of Object.keys(MESH)) if (/rib/i.test(E[nn].b) && E[nn].c === 'ossos') { const ww = W(nn); for (let i = 0; i < ww.length; i += 3) if (Math.abs(ww[i + 1] - inf.y - 0.04) < 0.05 && ww[i] * lat > 0) tx = Math.max(tx, Math.abs(ww[i])); }
@@ -1507,7 +1508,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       // ritmo escapuloumeral: até ~30° quase só a glenoumeral; depois a escápula gira para cima 1° a cada 2° do úmero
       const ph0 = Math.max(0, Math.min(150, (om.b || 0) - 30)) * 0.34, phi = ph0 + v('escRot'), rl = om.rl ? Math.max(0, om.b - 70) * 0.55 : 0; A['phi' + l] = phi; A['rl' + l] = rl;
       // junto com a rotação para cima: a clavícula eleva (sobe a escápula) e a escápula contorna o gradil costal (protração), mais na flexão que na abdução
-      const plano = Math.sin(Math.max(0, Math.min(90, om.a || 0)) * RAD), elevR = ph0 / 55 * 3.2, protR = ph0 * (0.03 + 0.05 * plano);
+      const plano = Math.sin(Math.max(0, Math.min(90, om.a || 0)) * RAD), elevR = ph0 / 55 * 1.4, protR = ph0 * (0.03 + 0.05 * plano);
       const Me = lv[13].clone().multiply(new M4().makeTranslation(0, (g('esc', 'elev', l) + v('escElev') + elevR) / 100, 0)).multiply(em(S.Ct, rY(sg * (g('esc', 'prot', l) + v('escProt') + protR)))).multiply(em(S.G[l], rY(sg * g('esc', 'wing', l))))
         .multiply(em(S.pUR[l], new M4().makeRotationAxis(S.eUR[l], phi * RAD))).multiply(em(S.ac[l], rX(-phi * 0.2))).multiply(em(S.Cs[l], rZ(sg * g('esc', 'rotInf', l)).multiply(rX(g('esc', 'tilt', l)))));   // rotação para cima em torno da acromioclavicular
       { // o ângulo inferior não pode sair do gradil costal: se passar, a escápula gira em torno do eixo vertical da acromioclavicular (contorna o tórax)
