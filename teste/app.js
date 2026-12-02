@@ -127,6 +127,8 @@ async function sombraDados() {
   } catch (e) { console.warn('sombra de contato', e); }
 }
 const SELDIM = { value: 0, alvo: 0 };   // quanto o resto do corpo está apagado (0 a 1) enquanto há uma estrutura escolhida
+const BORDA = `
+{ float bnv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); gl_FragColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.42, bnv)); }`;   // contorno: cada peça escurece na borda, como num desenho anatômico
 const APAGA = `
 if (uDim > 0.0 && uSelf < 0.5) { float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(lum * (0.64 - 0.24 * min(lum, 1.0))) * vec3(0.97, 0.96, 1.07), uDim); }`;
 const selU = mat => mat.userData.fibU ? mat.userData.fibU.uSelf : mat.userData.uSelf;
@@ -1427,7 +1429,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (fib) transformed = fibPos;`);
       fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
     };
-    mat.customProgramCacheKey = () => 'fibra25';
+    mat.customProgramCacheKey = () => 'fibra26';
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -3760,17 +3762,17 @@ document.querySelector('.cred').addEventListener('click', mostrarCreditos);
 // vale igual em repouso, em postura e em movimento.
 function fibMaterial(m) {
   if (m.userData.fib) return; m.userData.fib = true; const U = fibU(m);
-  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib19'; m.needsUpdate = true;
+  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib20'; m.needsUpdate = true;
 }
 function relMaterial(m, forca) {   // realce do relevo para o que não é músculo (ossos, cartilagens, ligamentos)
   const u = { value: new THREE.Vector2(forca * (FIB.rel.value.x > 0 ? 1 : 0), 1 / 260) }; m.userData.uSelf = { value: 0 };
   m.onBeforeCompile = sh => { sh.uniforms.uRel = u; sh.uniforms.uDim = SELDIM; sh.uniforms.uSelf = m.userData.uSelf; sh.uniforms.uSb = SB.u;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSb = sbV.x;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRel, uSb; uniform float uDim, uSelf; varying float vSb;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);').replace('#include <opaque_fragment>', '#include <opaque_fragment>' + APAGA).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRel, uSb; uniform float uDim, uSelf; varying float vSb;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);').replace('#include <opaque_fragment>', '#include <opaque_fragment>' + BORDA + APAGA).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uRel.x > 0.0) { vec3 rpx = dFdx(-vViewPosition), rpy = dFdy(-vViewPosition), rnx = dFdx(normal), rny = dFdy(normal);
   float curv = (dot(rnx, rpx) + dot(rny, rpy)) / max(dot(rpx, rpx) + dot(rpy, rpy), 1e-12);
   float rk = clamp(curv * uRel.y, -1.0, 1.0); diffuseColor.rgb *= max(0.5, 1.0 + uRel.x * (rk < 0.0 ? 1.1 * rk : 0.35 * rk)); }`); };
-  m.customProgramCacheKey = () => 'rel6'; m.needsUpdate = true;
+  m.customProgramCacheKey = () => 'rel7'; m.needsUpdate = true;
 }
 function fibShader(sh, U) {   // realce do relevo + veios das fibras (também é chamada pelos músculos que se deformam com o esqueleto)
     sh.uniforms.uFib = FIB.u; sh.uniforms.uRel = FIB.rel; sh.uniforms.uDim = SELDIM; sh.uniforms.uLeve = FIB.leve; sh.uniforms.uSb = SB.u; Object.assign(sh.uniforms, U);
@@ -3794,7 +3796,8 @@ if (uFib > 0.0 && uFP.w > 1.5) {
   fibk = uFib * (1.0 - smoothstep(0.30, 0.85, fdq * 330.0)); fibkg = uFib * (1.0 - smoothstep(0.09, 0.34, fdq * 330.0)); float fk2 = uFib * (1.0 - smoothstep(0.30, 0.85, fdq * 1100.0)); fibk0 = uFib * (1.0 - smoothstep(0.30, 0.85, fdq * 80.0));
   fibh = fibAlt(x); if (uLeve < 0.5) { const float e = 0.0006; float gx = (fibAlt(x + e) - fibh) / e; fibdx = gx * dFdx(x); fibdy = gx * dFdy(x); }
   float fl = fibN(vec3(x * 80.0 + 1.9, 0.37, 0.11));
-  fibv = (fibN(vec3(x * 330.0, 0.37, 0.11)) - 0.5) * 0.6 * fibk + (uLeve < 0.5 ? (fibN(vec3(x * 1100.0 + 3.7, 0.37, 0.11)) - 0.5) * 0.5 * fk2 : 0.0) + (fl - 0.5) * 0.55 * fibk0;
+  float f330 = fibN(vec3(x * 330.0, 0.37, 0.11)); f330 = mix(f330, smoothstep(0.32, 0.68, f330), 0.65);   // feixes com borda definida, não manchas
+  fibv = (f330 - 0.5) * 0.62 * fibk + (uLeve < 0.5 ? (smoothstep(0.3, 0.7, fibN(vec3(x * 1100.0 + 3.7, 0.37, 0.11))) - 0.5) * 0.62 * fk2 : 0.0) + (fl - 0.5) * 0.55 * fibk0;
   diffuseColor.rgb *= mix(1.0, 0.72 + 0.32 * fibh, fibkg);   // sulcos finos: só de perto, senão viram pontilhado
   diffuseColor.rgb = diffuseColor.rgb * (1.0 + (0.6 - 0.25 * uFP.x) * fibv) + vec3(0.17, 0.075, 0.065) * max(fibv, 0.0) * (1.0 - uFP.x);   // veios claros rosados entre os escuros (no tendão, só claro e escuro)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.70, 0.63), 0.34 * fibt * fibkg);   // linha clara: tendão no meio da pena
@@ -3802,7 +3805,7 @@ if (uFib > 0.0 && uFP.w > 1.5) {
   // onde a ponta do músculo encosta no osso (distância gravada no modelo) ele já é tendão: a faixa clara acompanha a inserção de verdade
   fibtk = max(fibtk, uSb.x * (1.0 - smoothstep(0.12 + 0.2 * fl, 0.5 + 0.2 * fl, vDo)) * max(smoothstep(0.66, 0.92, te), 1.0 - smoothstep(0.08, 0.34, te))); fibtk *= (1.0 - uFP.x) * fibk0;   // perto das pontas, o vermelho passa para o tom claro do tendão, em línguas irregulares
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.66, 0.58) * (0.92 + 0.25 * fibv), 0.7 * fibtk); }`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + APAGA)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + BORDA + APAGA)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, clamp(0.44 - 0.2 * fibv, 0.36, 0.6), max(fibk, fibk0) * (1.0 - fibtk));   // brilho de tecido úmido, mais vivo nos veios claros`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
