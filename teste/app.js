@@ -148,8 +148,8 @@ const FORMAS = { ok: false, q: 0, movs: {}, buf: null, u: { value: new THREE.Vec
 async function formasDados() {
   if (/[?&]formas=0/.test(location.search)) return;
   try {
-    const r = await fetch('/teste/formas.bin'); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x32524D46) return;   // 'FMR2': deslocamento a partir do repouso
-    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))); FORMAS.q = H.q; FORMAS.movs = H.movs; FORMAS.buf = buf; FORMAS.base = 8 + nh + ((4 - (8 + nh) % 4) % 4); FORMAS.ok = true;
+    const r = await fetch('/teste/formas.bin'); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x33524D46) return;   // 'FMR3': deslocamento a partir do repouso + normais por pose-chave
+    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))); FORMAS.q = H.q; FORMAS.movs = H.movs; FORMAS.nb = H.nb; FORMAS.buf = buf; FORMAS.base = 8 + nh + ((4 - (8 + nh) % 4) % 4); FORMAS.ok = true;
     try { if (POSE.S.ativo) POSE.aplicar(POSE.S.k); } catch (e) {} sujar(4);
   } catch (e) { console.warn('formas', e); }
 }
@@ -1436,7 +1436,7 @@ const POSE = (() => {
       sh.uniforms.uEsf = { value: new THREE.Vector4(esf ? esf.x : 0, esf ? esf.y : 0, esf ? esf.z : 0, esf ? 1 : 0) }; sh.uniforms.uPvM = PV.m; sh.uniforms.uPvMi = PV.mi; sh.uniforms.uEsA = { value: cap ? cap.a : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsB = { value: cap ? cap.b : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsN = { value: cap ? cap.n : new THREE.Vector3() }; { const u = ct ? ct.u : CT.joed; sh.uniforms.uCtP = u.p; sh.uniforms.uCtN = u.n; sh.uniforms.uCtB = u.b; sh.uniforms.uCtK = u.k; sh.uniforms.uCtS = { value: ct ? ct.sg : 0 }; } sh.uniforms.uDf = FORMAS.u; sh.uniforms.uEsM = ES[cap ? cap.l : 'd'].m; sh.uniforms.uEsMi = ES[cap ? cap.l : 'd'].mi;
       sh.vertexShader = sh.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>
-attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; attribute vec3 dfA, dfB; uniform vec4 uFibW; uniform vec2 uFibD, uFibG, uDf; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
+attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; attribute vec3 dfA, dfB, dnA, dnB; uniform vec4 uFibW; uniform vec2 uFibD, uFibG, uDf; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
 vec3 txE(float y) { float t = clamp((y - uTxY.x) * uTxY.y, 0.0, 14.999); int j = int(floor(t)); return mix(uTx[j], uTx[j + 1], t - float(j)); }
 float txQ(vec3 p) { vec3 e = txE(p.y); vec2 d = abs(vec2(p.x / e.y, (p.z - e.x) / e.z)) + 1e-5; return pow(pow(d.x, uTxY.w) + pow(d.y, uTxY.w), 1.0 / uTxY.w); }
 vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) * sn + ax * dot(ax, v) * (1.0 - cs); }`)
@@ -1481,14 +1481,16 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       vec3 pl = (uPvMi * vec4(fibPos, 1.0)).xyz - uEsf.xyz; float r1 = max(length(pl), 1e-4), r0 = length(position - uEsf.xyz) * 0.92 * mix(1.0, 0.6, clamp(-pl.y / r1, 0.0, 1.0));   // por baixo do quadril a camada é mais fina que atrás
       if (r1 < r0) { pl *= mix(1.0, r0 / r1, 1.0 - wi); fibPos = (uPvM * vec4(pl + uEsf.xyz, 1.0)).xyz; }
     }
-  }`)
+  }
+  if (uDf.y > 0.0 && dot(dnA, dnA) + dot(dnB, dnB) > 0.0) objectNormal = normalize(mix(dnA, dnB, uDf.x));   // forma calculada: a luz usa a normal da própria forma, não a da fibra reta
+`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   if (fib) transformed = fibPos;
   if (uCtS != 0.0 && uCtK.w > 0.0) { vec3 rl = transformed - uCtP; float ld = uCtS * dot(rl, uCtN); if (ld < uCtK.x) transformed += uCtN * (uCtS * (uCtK.x - ld) * smoothstep(uCtK.y, uCtK.z, dot(rl, uCtB)) * uCtK.w); }
   if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
     mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
-    mat.customProgramCacheKey = () => 'fibra41';
+    mat.customProgramCacheKey = () => 'fibra42';
     // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); };
@@ -1743,7 +1745,9 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     const chave = S.formaId + ':' + i0; if (S.formaChave === chave) return; S.formaChave = chave;
     for (const n in mv.mus) { const c = S.clones.get(n); if (!c) continue; const [off, nv] = mv.mus[n]; if (c.geometry.attributes.position.count !== nv) continue;
       const at = i => { if (i === 0) { let z = DFZ.get(nv); if (!z) DFZ.set(nv, z = new THREE.BufferAttribute(new Int16Array(nv * 3), 3)); return z; } const cache = c.userData.dfAt || (c.userData.dfAt = {}), id = S.formaId + ':' + i; return cache[id] || (cache[id] = new THREE.BufferAttribute(new Int16Array(FORMAS.buf, FORMAS.base + 2 * (off + (i - 1) * nv * 3), nv * 3), 3)); };
-      c.geometry.setAttribute('dfA', at(i0)); c.geometry.setAttribute('dfB', at(i0 + 1)); }
+      c.geometry.setAttribute('dfA', at(i0)); c.geometry.setAttribute('dfB', at(i0 + 1));
+      const noff = mv.mus[n][2], nat = i => { const cache = c.userData.dnAt || (c.userData.dnAt = {}), id = S.formaId + ':' + i; return cache[id] || (cache[id] = new THREE.BufferAttribute(new Int8Array(FORMAS.buf, FORMAS.base + FORMAS.nb + noff + i * nv * 3, nv * 3), 3)); };
+      if (noff != null) { c.geometry.setAttribute('dnA', nat(i0)); c.geometry.setAttribute('dnB', nat(i0 + 1)); } }
   }
   function aplicar(k, fim = true) {
     S.k = k; calc(); formas(k);
