@@ -148,7 +148,7 @@ const FORMAS = { ok: false, q: 0, movs: {}, buf: null, u: { value: new THREE.Vec
 async function formasDados() {
   if (/[?&]formas=0/.test(location.search)) return;
   try {
-    const r = await fetch('/teste/formas.bin'); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31524D46) return;   // 'FMR1'
+    const r = await fetch('/teste/formas.bin'); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x32524D46) return;   // 'FMR2': deslocamento a partir do repouso
     const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))); FORMAS.q = H.q; FORMAS.movs = H.movs; FORMAS.buf = buf; FORMAS.base = 8 + nh + ((4 - (8 + nh) % 4) % 4); FORMAS.ok = true;
     try { if (POSE.S.ativo) POSE.aplicar(POSE.S.k); } catch (e) {} sujar(4);
   } catch (e) { console.warn('formas', e); }
@@ -1485,10 +1485,10 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   if (fib) transformed = fibPos;
   if (uCtS != 0.0 && uCtK.w > 0.0) { vec3 rl = transformed - uCtP; float ld = uCtS * dot(rl, uCtN); if (ld < uCtK.x) transformed += uCtN * (uCtS * (uCtK.x - ld) * smoothstep(uCtK.y, uCtK.z, dot(rl, uCtB)) * uCtK.w); }
-  if (uDf.y > 0.0) transformed += mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento (entre as duas poses-chave vizinhas)`);
+  if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
     mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
-    mat.customProgramCacheKey = () => 'fibra40';
+    mat.customProgramCacheKey = () => 'fibra41';
     // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); };
