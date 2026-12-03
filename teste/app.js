@@ -144,14 +144,19 @@ async function sombraDados() {
   } catch (e) { console.warn('sombra de contato', e); }
 }
 /* ---------- formas calculadas fora do site: correção por vértice, por movimento e por pose-chave (ver ferramentas: exp.py, sim.py, formas.py) ---------- */
-const FORMAS = { ok: false, q: 0, movs: {}, buf: null, u: { value: new THREE.Vector2(0, 0) } };   // u: mistura entre as duas poses-chave vizinhas, escala (0 = desligado)
-async function formasDados() {
+const FORMAS = { ok: false, idx: {}, movs: {}, pend: {}, u: { value: new THREE.Vector2(0, 0) } };   // formas calculadas fora do site; u: mistura entre as duas poses-chave vizinhas, escala (0 = desligado)
+async function formasDados() {   // só a lista dos movimentos que têm forma calculada; o arquivo de cada movimento é baixado quando o movimento é aberto
   if (/[?&]formas=0/.test(location.search)) return;
+  try { const r = await fetch('/teste/formas/index.json'); if (!r.ok) return; FORMAS.idx = await r.json(); FORMAS.ok = true; try { if (POSE.S.ativo) POSE.aplicar(POSE.S.k); } catch (e) {} } catch (e) { console.warn('formas', e); }
+}
+async function formasMov(id) {
+  if (!FORMAS.ok || !FORMAS.idx[id] || FORMAS.movs[id] || FORMAS.pend[id]) return; FORMAS.pend[id] = 1;
   try {
-    const r = await fetch('/teste/formas.bin'); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x33524D46) return;   // 'FMR3': deslocamento a partir do repouso + normais por pose-chave
-    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))); FORMAS.q = H.q; FORMAS.movs = H.movs; FORMAS.nb = H.nb; FORMAS.buf = buf; FORMAS.base = 8 + nh + ((4 - (8 + nh) % 4) % 4); FORMAS.ok = true;
-    try { if (POSE.S.ativo) POSE.aplicar(POSE.S.k); } catch (e) {} sujar(4);
-  } catch (e) { console.warn('formas', e); }
+    const r = await fetch('/teste/formas/' + id + '.bin?v=' + FORMAS.idx[id]); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x33524D46) return;   // 'FMR3': deslocamento a partir do repouso + normais por pose-chave
+    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), m = H.movs[id]; if (!m) return;
+    FORMAS.movs[id] = { n: m.n, mus: m.mus, q: H.q, nb: H.nb, buf, base: 8 + nh + ((4 - (8 + nh) % 4) % 4) };
+    try { if (POSE.S.ativo && POSE.S.formaId === id) { POSE.S.formaChave = null; POSE.aplicar(POSE.S.k); } } catch (e) {} sujar(4);
+  } catch (e) { console.warn('formas', id, e); } finally { delete FORMAS.pend[id]; }
 }
 const SELDIM = { value: 0, alvo: 0 };   // quanto o resto do corpo está apagado (0 a 1) enquanto há uma estrutura escolhida
 const BORDA = `
@@ -1490,7 +1495,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
     mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
-    mat.customProgramCacheKey = () => 'fibra42';
+    mat.customProgramCacheKey = () => 'fibra43';
     // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); };
@@ -1740,13 +1745,17 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   /* --- aplicar a pose --- */
   const DFZ = new Map();   // atributo de zeros por tamanho
   function formas(k) {
-    const mv = FORMAS.ok && S.formaId ? FORMAS.movs[S.formaId] : null; if (!mv) { FORMAS.u.value.y = 0; return; }
-    const x = Math.min(0.9999, Math.max(0, k)) * mv.n, i0 = Math.floor(x); FORMAS.u.value.set(x - i0, FORMAS.q);
+    const mv = FORMAS.ok && S.formaId ? FORMAS.movs[S.formaId] : null; if (!mv) { FORMAS.u.value.y = 0; if (FORMAS.ok && S.formaId) formasMov(S.formaId); return; }
+    const x = Math.min(0.9999, Math.max(0, k)) * mv.n, i0 = Math.floor(x); FORMAS.u.value.set(x - i0, mv.q);
     const chave = S.formaId + ':' + i0; if (S.formaChave === chave) return; S.formaChave = chave;
-    for (const n in mv.mus) { const c = S.clones.get(n); if (!c) continue; const [off, nv] = mv.mus[n]; if (c.geometry.attributes.position.count !== nv) continue;
-      const at = i => { if (i === 0) { let z = DFZ.get(nv); if (!z) DFZ.set(nv, z = new THREE.BufferAttribute(new Int16Array(nv * 3), 3)); return z; } const cache = c.userData.dfAt || (c.userData.dfAt = {}), id = S.formaId + ':' + i; return cache[id] || (cache[id] = new THREE.BufferAttribute(new Int16Array(FORMAS.buf, FORMAS.base + 2 * (off + (i - 1) * nv * 3), nv * 3), 3)); };
+    // músculo que tinha forma em outro movimento e não tem neste: zera, senão ele ficaria com a forma do movimento anterior
+    if (S.formaCom) for (const n of S.formaCom) if (!mv.mus[n]) { const c = S.clones.get(n); if (c) for (const a of ['dfA', 'dfB', 'dnA', 'dnB']) c.geometry.deleteAttribute(a); S.formaCom.delete(n); }
+    S.formaCom = S.formaCom || new Set();
+    for (const n in mv.mus) { const c = S.clones.get(n); if (!c) continue; const [off, nv, noff] = mv.mus[n]; if (c.geometry.attributes.position.count !== nv) continue; S.formaCom.add(n);
+      const cache = c.userData.dfAt || (c.userData.dfAt = {}), id = S.formaId + ':';
+      const at = i => { if (i === 0) { let z = DFZ.get(nv); if (!z) DFZ.set(nv, z = new THREE.BufferAttribute(new Int16Array(nv * 3), 3)); return z; } return cache[id + i] || (cache[id + i] = new THREE.BufferAttribute(new Int16Array(mv.buf, mv.base + (off + (i - 1) * nv * 3) * 2, nv * 3), 3)); };
+      const nat = i => cache[id + 'n' + i] || (cache[id + 'n' + i] = new THREE.BufferAttribute(new Int8Array(mv.buf, mv.base + mv.nb + noff + i * nv * 3, nv * 3), 3));
       c.geometry.setAttribute('dfA', at(i0)); c.geometry.setAttribute('dfB', at(i0 + 1));
-      const noff = mv.mus[n][2], nat = i => { const cache = c.userData.dnAt || (c.userData.dnAt = {}), id = S.formaId + ':' + i; return cache[id] || (cache[id] = new THREE.BufferAttribute(new Int8Array(FORMAS.buf, FORMAS.base + FORMAS.nb + noff + i * nv * 3, nv * 3), 3)); };
       if (noff != null) { c.geometry.setAttribute('dnA', nat(i0)); c.geometry.setAttribute('dnB', nat(i0 + 1)); } }
   }
   function aplicar(k, fim = true) {
