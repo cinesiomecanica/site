@@ -143,6 +143,16 @@ async function sombraDados() {
     SB.u.value.set(1, vivo ? 0.42 : 0.6); sujar(4);   // no computador já existe a oclusão calculada ao vivo: a gravada entra mais leve
   } catch (e) { console.warn('sombra de contato', e); }
 }
+/* ---------- formas calculadas fora do site: correção por vértice, por movimento e por pose-chave (ver ferramentas: exp.py, sim.py, formas.py) ---------- */
+const FORMAS = { ok: false, q: 0, movs: {}, buf: null, u: { value: new THREE.Vector2(0, 0) } };   // u: mistura entre as duas poses-chave vizinhas, escala (0 = desligado)
+async function formasDados() {
+  if (/[?&]formas=0/.test(location.search)) return;
+  try {
+    const r = await fetch('/teste/formas.bin'); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31524D46) return;   // 'FMR1'
+    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))); FORMAS.q = H.q; FORMAS.movs = H.movs; FORMAS.buf = buf; FORMAS.base = 8 + nh + ((4 - (8 + nh) % 4) % 4); FORMAS.ok = true;
+    try { if (POSE.S.ativo) POSE.aplicar(POSE.S.k); } catch (e) {} sujar(4);
+  } catch (e) { console.warn('formas', e); }
+}
 const SELDIM = { value: 0, alvo: 0 };   // quanto o resto do corpo está apagado (0 a 1) enquanto há uma estrutura escolhida
 const BORDA = `
 { float bnv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); gl_FragColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.42, bnv)); }`;   // contorno: cada peça escurece na borda, como num desenho anatômico
@@ -190,7 +200,7 @@ await carregar('ossos', 0, 35);
 const EIXO = new THREE.Box3().setFromObject(CAMADAS.ossos).getCenter(new THREE.Vector3());   // eixo do corpo (x, z)
 $('cTxt').textContent = 'Carregando os músculos…';
 await cargaMusc;
-$('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombraDados();
+$('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombraDados(); formasDados();
 setTimeout(() => { $('dica').style.opacity = 0; }, 6000);
 // camadas extras ficam para quando forem ligadas
 async function garantir(c) { if (!CAMADAS[c]) { await carregar(c, 0, 100); } }
@@ -1421,11 +1431,12 @@ const POSE = (() => {
   }
   function materialFibra(om, lim, torx, esf, fd, fg, cap, ct) {
     const mat = om.clone(); mat.color = om.color; mat.emissive = om.emissive; const uLim = { value: new THREE.Vector4(...lim) }, uFibD = { value: new THREE.Vector2(...(fd || [0.04, 0.10])) }, uFibG = { value: new THREE.Vector2(...(fg || [0, 1])) }; mat.userData.uLim = uLim; mat.userData.uFibD = uFibD; mat.userData.uFibG = uFibG; mat.userData.cap = cap || null; mat.userData.ct = ct || null; torax(); mat.userData.fibLim = lim; mat.userData.torx = !!torx; mat.userData.esf = esf || null;
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uFibW = uLim; sh.uniforms.uFibD = uFibD; sh.uniforms.uFibG = uFibG; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? (cap ? 2 : 1) : 0 };   // 2: grande dorsal, que guarda mais da distância que tinha das costelas (as pontas das costelas não aparecem através dele) sh.uniforms.uEsf = { value: new THREE.Vector4(esf ? esf.x : 0, esf ? esf.y : 0, esf ? esf.z : 0, esf ? 1 : 0) }; sh.uniforms.uPvM = PV.m; sh.uniforms.uPvMi = PV.mi; sh.uniforms.uEsA = { value: cap ? cap.a : new THREE.Vector4() }; sh.uniforms.uEsB = { value: cap ? cap.b : new THREE.Vector4() }; sh.uniforms.uEsN = { value: cap ? cap.n : new THREE.Vector3() }; { const u = ct ? ct.u : CT.joed; sh.uniforms.uCtP = u.p; sh.uniforms.uCtN = u.n; sh.uniforms.uCtB = u.b; sh.uniforms.uCtK = u.k; sh.uniforms.uCtS = { value: ct ? ct.sg : 0 }; } sh.uniforms.uEsM = ES[cap ? cap.l : 'd'].m; sh.uniforms.uEsMi = ES[cap ? cap.l : 'd'].mi;
+    const vert = sh => {   // a deformação (vértices): usada pelo material e pela sombra projetada
+      sh.uniforms.uFibW = uLim; sh.uniforms.uFibD = uFibD; sh.uniforms.uFibG = uFibG; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? (cap ? 2 : 1) : 0 };   // 2: grande dorsal, que guarda mais da distância que tinha das costelas (as pontas das costelas não aparecem através dele)
+      sh.uniforms.uEsf = { value: new THREE.Vector4(esf ? esf.x : 0, esf ? esf.y : 0, esf ? esf.z : 0, esf ? 1 : 0) }; sh.uniforms.uPvM = PV.m; sh.uniforms.uPvMi = PV.mi; sh.uniforms.uEsA = { value: cap ? cap.a : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsB = { value: cap ? cap.b : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsN = { value: cap ? cap.n : new THREE.Vector3() }; { const u = ct ? ct.u : CT.joed; sh.uniforms.uCtP = u.p; sh.uniforms.uCtN = u.n; sh.uniforms.uCtB = u.b; sh.uniforms.uCtK = u.k; sh.uniforms.uCtS = { value: ct ? ct.sg : 0 }; } sh.uniforms.uDf = FORMAS.u; sh.uniforms.uEsM = ES[cap ? cap.l : 'd'].m; sh.uniforms.uEsMi = ES[cap ? cap.l : 'd'].mi;
       sh.vertexShader = sh.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>
-attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; uniform vec4 uFibW; uniform vec2 uFibD, uFibG; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
+attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; attribute vec3 dfA, dfB; uniform vec4 uFibW; uniform vec2 uFibD, uFibG, uDf; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
 vec3 txE(float y) { float t = clamp((y - uTxY.x) * uTxY.y, 0.0, 14.999); int j = int(floor(t)); return mix(uTx[j], uTx[j + 1], t - float(j)); }
 float txQ(vec3 p) { vec3 e = txE(p.y); vec2 d = abs(vec2(p.x / e.y, (p.z - e.x) / e.z)) + 1e-5; return pow(pow(d.x, uTxY.w) + pow(d.y, uTxY.w), 1.0 / uTxY.w); }
 vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) * sn + ax * dot(ax, v) * (1.0 - cs); }`)
@@ -1473,10 +1484,15 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   if (fib) transformed = fibPos;
-  if (uCtS != 0.0 && uCtK.w > 0.0) { vec3 rl = transformed - uCtP; float ld = uCtS * dot(rl, uCtN); if (ld < uCtK.x) transformed += uCtN * (uCtS * (uCtK.x - ld) * smoothstep(uCtK.y, uCtK.z, dot(rl, uCtB)) * uCtK.w); }`);
-      fibShader(sh, fibU(om));   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
+  if (uCtS != 0.0 && uCtK.w > 0.0) { vec3 rl = transformed - uCtP; float ld = uCtS * dot(rl, uCtN); if (ld < uCtK.x) transformed += uCtN * (uCtS * (uCtK.x - ld) * smoothstep(uCtK.y, uCtK.z, dot(rl, uCtB)) * uCtK.w); }
+  if (uDf.y > 0.0) transformed += mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento (entre as duas poses-chave vizinhas)`);
     };
-    mat.customProgramCacheKey = () => 'fibra32';
+    mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
+    mat.customProgramCacheKey = () => 'fibra40';
+    // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
+    const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); };
+    dm.customProgramCacheKey = () => 'fibraSombra39'; mat.userData.sombra = dm;
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -1503,7 +1519,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       const nv = g.attributes.position.count; g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(nv).fill(-9), 1)); g.setAttribute('aOP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIB', new THREE.BufferAttribute(new Float32Array(nv * 4), 4)); g.setAttribute('aIW', new THREE.BufferAttribute(new Float32Array(nv * 4), 4));
       mat = materialFibra(m.material, [0, 0.22, 0.62, 1], false, null, null, null, null, ct);
     }
-    c = new THREE.SkinnedMesh(g, mat); c.bind(S.esq, new M4()); c.receiveShadow = true; c.castShadow = !r.fib;   // os músculos deformados pelas fibras ainda não projetam sombra (a sombra não acompanharia a deformação)
+    c = new THREE.SkinnedMesh(g, mat); c.bind(S.esq, new M4()); c.receiveShadow = true; c.castShadow = true; if (mat.userData && mat.userData.sombra) c.customDepthMaterial = mat.userData.sombra;   // os músculos deformados pelas fibras ainda não projetam sombra (a sombra não acompanharia a deformação)
     if (mat !== m.material) { const om = m.material; c.onBeforeRender = () => { mat.opacity = om.opacity; mat.transparent = om.transparent; mat.depthWrite = om.depthWrite; mat.emissiveIntensity = om.emissiveIntensity; mat.visible = om.visible; }; } c.frustumCulled = false; c.name = n; c.visible = false; c.userData.camada = m.userData.camada;
     S.grupoPele.add(c); S.clones.set(n, c); return c;
   }
@@ -1720,8 +1736,17 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
 
   /* --- aplicar a pose --- */
+  const DFZ = new Map();   // atributo de zeros por tamanho
+  function formas(k) {
+    const mv = FORMAS.ok && S.formaId ? FORMAS.movs[S.formaId] : null; if (!mv) { FORMAS.u.value.y = 0; return; }
+    const x = Math.min(0.9999, Math.max(0, k)) * mv.n, i0 = Math.floor(x); FORMAS.u.value.set(x - i0, FORMAS.q);
+    const chave = S.formaId + ':' + i0; if (S.formaChave === chave) return; S.formaChave = chave;
+    for (const n in mv.mus) { const c = S.clones.get(n); if (!c) continue; const [off, nv] = mv.mus[n]; if (c.geometry.attributes.position.count !== nv) continue;
+      const at = i => { if (i === 0) { let z = DFZ.get(nv); if (!z) DFZ.set(nv, z = new THREE.BufferAttribute(new Int16Array(nv * 3), 3)); return z; } const cache = c.userData.dfAt || (c.userData.dfAt = {}), id = S.formaId + ':' + i; return cache[id] || (cache[id] = new THREE.BufferAttribute(new Int16Array(FORMAS.buf, FORMAS.base + 2 * (off + (i - 1) * nv * 3), nv * 3), 3)); };
+      c.geometry.setAttribute('dfA', at(i0)); c.geometry.setAttribute('dfB', at(i0 + 1)); }
+  }
   function aplicar(k, fim = true) {
-    S.k = k; calc();
+    S.k = k; calc(); formas(k);
     for (const r of S.rig) { r.m.matrixAutoUpdate = false; r.m.matrix.copy(r.Pi).multiply(S.M[r.seg]).multiply(r.M0); }
     if (fim) for (const n of S.usar) { const c = S.clones.get(n); if (c) c.boundingSphere = null; }   // o toque recalcula a área do músculo na pose nova
     atualizarFerr(); if (S.aoMudar) S.aoMudar(k);
@@ -1734,7 +1759,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
   function iniciar(def, fer, musculos, op = {}) {
     preparar(); if (S.ativo) sair();
-    S.def = def || {}; S.gen = op.gen || null; S.rotExtra = op.rot || null; S.fer = new Set(fer || []); S.ativo = true; window.POSE_ON = true;
+    S.formaId = op.forma || null; S.formaChave = null; S.def = def || {}; S.gen = op.gen || null; S.rotExtra = op.rot || null; S.fer = new Set(fer || []); S.ativo = true; window.POSE_ON = true;
     S.musculos = musculos; usar(musculos, op.todos);
     aplicar(op.k0 || 0);
   }
@@ -2146,7 +2171,7 @@ async function mostrarArt(id) {
     PE.atualizar(p, dir, pl[2], RAIO_PE[m.quadro] || 0.25);
     return [{ p, t: `${m.nome.split(' (')[0].toLowerCase()} ${Math.round(POSE.S.k * m.max)}°`, c: pl[2] }];
   };
-  POSE.iniciar({}, [], [], { gen: k => m.gen(k * m.max), rot, todos: true }); PE.mostrar(true);
+  POSE.iniciar({}, [], [], { gen: k => m.gen(k * m.max), rot, todos: true, forma: id }); PE.mostrar(true);
   aplicarVis(); destacar(null);
   const pv = POSE.S.mk[m.piv].p.clone(); if (m.quadro === 'antebraco') pv.y -= 0.06;
   enquadrarP(m.quadro, m.vista, /^(pes|antebraco|braco|cabeca)$/.test(m.quadro) ? pv : null);
