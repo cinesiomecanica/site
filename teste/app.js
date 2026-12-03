@@ -31,7 +31,7 @@ ajustarPixels();
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);   // o fundo vem do CSS (gradiente + malha)
 const cam = new THREE.PerspectiveCamera(32, 1, 0.02, 30);
-const ctl = new OrbitControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.minDistance = 0.25; ctl.maxDistance = 12; ctl.zoomSpeed = 0.9;
+const ctl = new OrbitControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.minDistance = 0.12; ctl.maxDistance = 12; ctl.zoomSpeed = 0.9; ctl.zoomToCursor = true;   // a roda do mouse aproxima do ponto onde o cursor está
 const hemi = new THREE.HemisphereLight('#e6efff', '#3d2622', 1.4); scene.add(hemi);   // por baixo a luz volta avermelhada, como rebatida no próprio tecido
 const sol = new THREE.DirectionalLight('#fff6ea', 2.0); sol.position.set(1.5, 3, 2.5); scene.add(sol);   // luz principal: mais suave e levemente quente
 const rim = new THREE.DirectionalLight('#a8dcff', 0.9); rim.position.set(-2, 2, -2.5); scene.add(rim);   // contraluz fria, só para recortar a silhueta
@@ -74,6 +74,23 @@ let painelAberto = false;
 const LST = { aba: 'musculos', q: '', reg: '', cache: {}, rol: 0, de: false };   // lista de estruturas (estado)
 // desenha só quando algo muda (economiza bateria): cada interação pede alguns quadros
 let suja = 120; const sujar = (n = 50) => { if (suja < n) suja = n; };
+/* ---------- zoom: botões na tela (+, −, enquadrar) e teclas + e − ---------- */
+{
+  const st = document.createElement('style'); st.textContent = '#zoomBox{position:fixed;left:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:6px}#zoomBox button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line,#2e3a66);background:var(--pop,#222d52);color:var(--ink,#f3f5fb);font:700 22px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px #0006}#zoomBox button:active{transform:scale(.94)}#zoomBox output{font:600 11px/1 system-ui,sans-serif;color:var(--ink3,#939dba);text-align:center}html.cel #zoomBox{left:auto;right:10px;bottom:calc(150px + env(safe-area-inset-bottom))}html.cel #zoomBox button{width:38px;height:38px}';
+  document.head.appendChild(st);
+  const box = document.createElement('div'); box.id = 'zoomBox'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Zoom');
+  box.innerHTML = '<button type="button" data-z="in" title="Aproximar (tecla +)" aria-label="Aproximar">+</button><output id="zoomV">100%</output><button type="button" data-z="out" title="Afastar (tecla −)" aria-label="Afastar">−</button><button type="button" data-z="fit" title="Voltar ao enquadramento inicial (tecla 0)" aria-label="Enquadrar" style="font-size:17px">⤢</button>';
+  document.body.appendChild(box);
+  let base = 0, alvo = 0, t0 = 0, de = 0;   // base: distância que vale 100% (a do último enquadramento automático)
+  const dist = () => cam.position.distanceTo(ctl.target), mostra = () => { if (!base) base = dist(); $('zoomV').textContent = Math.round(100 * base / dist()) + '%'; };
+  const ir = d => { cam.position.sub(ctl.target).setLength(Math.min(ctl.maxDistance, Math.max(ctl.minDistance, d))).add(ctl.target); ctl.update(); sujar(20); mostra(); };
+  const passo = () => { const u = Math.min(1, (performance.now() - t0) / 220), e = 1 - Math.pow(1 - u, 3); ir(de + (alvo - de) * e); if (u < 1) requestAnimationFrame(passo); };
+  const zoom = f => { de = dist(); alvo = Math.min(ctl.maxDistance, Math.max(ctl.minDistance, (alvo && Math.abs(alvo - de) > 1e-3 && performance.now() - t0 < 220 ? alvo : de) * f)); t0 = performance.now(); requestAnimationFrame(passo); };
+  box.onclick = e => { const b = e.target.closest('[data-z]'); if (!b) return; if (b.dataset.z === 'fit') { if (base) { de = dist(); alvo = base; t0 = performance.now(); requestAnimationFrame(passo); } } else zoom(b.dataset.z === 'in' ? 0.72 : 1 / 0.72); };
+  addEventListener('keydown', e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '+' || e.key === '=') zoom(0.72); else if (e.key === '-' || e.key === '_') zoom(1 / 0.72); else if (e.key === '0' && base) { de = dist(); alvo = base; t0 = performance.now(); requestAnimationFrame(passo); } });
+  ctl.addEventListener('change', mostra);
+  window.__zoomDef = d => { base = d; alvo = 0; };   // cada enquadramento automático define a distância que vale 100%
+}
 for (const t of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'input', 'change', 'keydown', 'touchmove']) addEventListener(t, () => sujar(), { passive: true, capture: true });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h;
   cam.updateProjectionMatrix(); sujar(); }
@@ -206,6 +223,7 @@ $('camadas').addEventListener('click', async ev => {
 /* ---------- câmera ---------- */
 const anim = { de: null, ate: null, t: 1, t0: 0 };
 function voar(alvo, dist, dir = new THREE.Vector3(0.35, 0.12, 1), comPainel = true) {
+  if (window.__zoomDef) window.__zoomDef(dist);
   const t = new THREE.Vector3(...alvo);
   if (comPainel && (CEL() || innerWidth < 900)) {   // no celular o painel cobre a parte de baixo: sobe o objeto na tela
     const A = areaLivre(); dist *= Math.min(2.6, Math.max(1, 0.72 * innerHeight / (A.y1 - A.y0)));   // a área livre é menor: afasta a câmera para caber
@@ -1892,7 +1910,7 @@ const CAT = [
   ['omb-ext', 'Ombro (glenoumeral)', 'Extensão', 'sag', 50, '0 a 45–60°', a => omb({ a: 90, b: -a, puro: 1 }), MU.ombExt, 'O braço vai para trás do corpo. A extensão além da posição anatômica é curta, limitada pela cápsula anterior e pelos ligamentos glenoumerais. A partir do braço elevado, a extensão até o lado do corpo é o movimento das puxadas e do pullover.', 'omb_d', 'X', 'ombro', 'lat'],
   ['omb-abd', 'Ombro (glenoumeral)', 'Abdução', 'fro', 180, '0 a 180°', a => omb({ a: 0, b: a, rl: 1 }), MU.ombAbd, 'O braço se afasta da linha média pelo lado. Acima de cerca de 90° o úmero gira para fora (rotação lateral) para o tubérculo maior passar por baixo do acrômio. Exemplo: elevação lateral.', 'omb_d', 'Z', 'ombro', 'ant'],
   ['omb-adu', 'Ombro (glenoumeral)', 'Adução', 'fro', 40, '0 a 30–40° (com leve flexão)', a => omb({ a: 30, b: -a, puro: 1 }), MU.ombAdu, 'O braço se aproxima e cruza a linha média. Como o tronco está no caminho, a adução além da posição anatômica só acontece com uma leve flexão. Do braço abduzido de volta ao lado do corpo é a adução das puxadas abertas e do crucifixo inverso na polia baixa.', 'omb_d', 'Z', 'ombro', 'ant'],
-  ['omb-rm', 'Ombro (glenoumeral)', 'Rotação medial (interna)', 'tra', 80, '0 a 70–90°', a => omb({ a: 0, b: 0, r: a }, { cot: 90 }), MU.ombRM, 'O úmero gira em torno do próprio eixo e o antebraço (com o cotovelo a 90°) vai em direção ao abdome. Com o braço ao lado do corpo, acontece no plano transverso em torno do eixo longitudinal do úmero.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
+  ['omb-rm', 'Ombro (glenoumeral)', 'Rotação medial (interna)', 'tra', 80, '0 a 70–90°', a => omb({ a: 50, b: 0.25 * a, r: a, puro: 1 }, { cot: 90 }), MU.ombRM, 'O úmero gira em torno do próprio eixo e o antebraço (com o cotovelo a 90°) vai em direção ao abdome. Com o braço ao lado do corpo, acontece no plano transverso em torno do eixo longitudinal do úmero.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
   ['omb-rl', 'Ombro (glenoumeral)', 'Rotação lateral (externa)', 'tra', 85, '0 a 80–90°', a => omb({ a: 0, b: 0, r: -a }, { cot: 90 }), MU.ombRL, 'O úmero gira para fora e o antebraço se afasta do corpo. Infraespinal e redondo menor fazem quase todo o trabalho: são pequenos, por isso a rotação lateral é bem mais fraca que a medial.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
   ['omb-rm90', 'Ombro (glenoumeral)', 'Rotação medial com o braço abduzido a 90°', 'sag', 70, '0 a 70°', a => omb({ a: 0, b: 90, r: a }, { cot: 90 }), MU.ombRM, 'É a mesma rotação medial, mas com o braço na horizontal: o eixo do úmero agora é látero-lateral, então o movimento acontece no plano sagital. O plano e o eixo dependem da posição do segmento, não do nome do movimento.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'lat'],
   ['omb-rl90', 'Ombro (glenoumeral)', 'Rotação lateral com o braço abduzido a 90°', 'sag', 90, '0 a 90°', a => omb({ a: 0, b: 90, r: -a }, { cot: 90 }), MU.ombRL, 'Posição de arremesso e do teste de apreensão. Com o braço a 90°, a rotação lateral acontece no plano sagital e tensiona a cápsula anterior: é a posição de maior risco em quem tem instabilidade anterior.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'lat'],
