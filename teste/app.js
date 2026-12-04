@@ -1495,7 +1495,9 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (uZb.x > 0.0 && fib) { vec4 c2 = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uZb.x * (1.0 - smoothstep(uZb.y, uZb.z, aS)), 0.0)); gl_Position.z = c2.z / c2.w * gl_Position.w; }`)
         .replace('#include <shadowmap_vertex>', `
   // quem ganhou na profundidade também recebe a sombra como se estivesse essa distância mais perto da câmera; senão quem está por baixo, e não aparece mais, deixava a sua sombra em manchas
+#ifdef USE_SHADOWMAP
   if (uZb.x > 0.0 && fib) worldPosition.xyz += normalize(cameraPosition - worldPosition.xyz) * uZb.x * (1.0 - smoothstep(uZb.y, uZb.z, aS));
+#endif
 #include <shadowmap_vertex>`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   if (fib) transformed = fibPos;
@@ -1503,7 +1505,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
     mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
-    mat.customProgramCacheKey = () => 'fibra47';
+    mat.customProgramCacheKey = () => 'fibra48';
     // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); sh.uniforms.uZb = { value: new THREE.Vector3(0, 0, 1) }; };   // a sombra usa a profundidade verdadeira, senão o músculo faz sombra em si mesmo
