@@ -2226,7 +2226,7 @@ async function mostrarMov(id) {
   await peleProntaToast(); limparDesvio(); movAtivo = m;
   colorir({ ag: m.ag, sin: m.sin, est: m.est }, CORES_M); isolado = null; filtroInsercao = null;
   if (!visCamada.musculos) { visCamada.musculos = true; document.querySelector('[data-c=musculos]').classList.add('on'); }
-  POSE.iniciar({}, [], [], { gen: m.gen, rot: m.rot, todos: true }); aplicarVis(); destacar(null); enquadrarP(m.quadro, m.vista);
+  POSE.iniciar({}, [], [], { gen: m.gen, rot: m.rot, todos: true, forma: 'mov-' + m.id }); aplicarVis(); destacar(null); enquadrarP(m.quadro, m.vista);
   const lista = g => m[g].length ? `<div class="pleg"><b style="color:${CORES_M[g]}"><i style="background:${CORES_M[g]}"></i>${ROT_M[g]}</b><span>${m[g].map(b => esc(nomePt(b))).join(' · ')}</span></div>` : '';
   painelP(m.nome, `<span class="tag">movimento</span>${esc(m.grupo)}`, `
     <div class="acoes" style="margin:0 0 8px"><button id="bVoltaM">← Movimentos</button></div>
