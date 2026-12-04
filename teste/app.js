@@ -1492,7 +1492,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
         .replace('#include <project_vertex>', `#include <project_vertex>
   // grande dorsal e trapézio (médio e inferior): perto da origem ganham, na profundidade, de quem está por baixo e aparecia através deles; o trapézio ganha mais, para continuar por cima do grande dorsal
   // (eretores, serrátil posterior inferior) em qualquer pose — a posição na tela não muda, só a ordem de quem fica na frente
-  if (uZb.x > 0.0 && fib) { vec4 c2 = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uZb.x * (1.0 - smoothstep(uZb.y, uZb.z, aS)), 0.0)); gl_Position.z = c2.z / c2.w * gl_Position.w; }`)
+  if (uZb.x != 0.0) { vec4 c2 = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uZb.x * (fib ? 1.0 - smoothstep(uZb.y, uZb.z, aS) : 1.0), 0.0)); gl_Position.z = c2.z / c2.w * gl_Position.w; }`)
         .replace('#include <shadowmap_vertex>', `
   // quem ganhou na profundidade também recebe a sombra como se estivesse essa distância mais perto da câmera; senão quem está por baixo, e não aparece mais, deixava a sua sombra em manchas
 #ifdef USE_SHADOWMAP
@@ -1505,7 +1505,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
     mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
-    mat.customProgramCacheKey = () => 'fibra48';
+    mat.customProgramCacheKey = () => 'fibra53';
     // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); sh.uniforms.uZb = { value: new THREE.Vector3(0, 0, 1) }; };   // a sombra usa a profundidade verdadeira, senão o músculo faz sombra em si mesmo
@@ -1530,7 +1530,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       // músculos longos que chegam ao úmero por um tendão que contorna o osso (grande dorsal, redondo maior, peitoral maior) e os que esticam muito na elevação do braço:
       // só os últimos centímetros ficam rígidos com o osso; o resto do comprimento divide o esticamento por igual (sem degrau perto das pontas)
       const nb = E[n].b || n, longo = /Teres major|Latissimus|pectoralis major/i.test(nb) ? 0.07 : /Long head of triceps|Coracobrachialis|Pectoralis minor/i.test(nb) ? 0.1 : 0;
-      mat = materialFibra(m.material, longo ? [0, longo, 1 - longo, 1] : /spinatus|Teres minor|Subscapularis/i.test(nb) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(nb) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(nb), /Gluteus maximus/i.test(nb) ? S.H[E[n].l === 'esquerdo' ? 'e' : 'd'] : null, longo ? [0.015, 0.04] : null, longo ? [longo, 1 - longo] : null, /Latissimus/i.test(nb) && S.inf ? capsEsc(E[n].l === 'esquerdo' ? 'e' : 'd') : null, ct, /Latissimus/i.test(nb) ? [0.014, 0.35, 0.6] : /(Ascending|Transverse) part of trapezius/i.test(nb) ? [0.024, 0.55, 0.85] : null);   // só os grandes músculos que cobrem o gradil costal contornam as costelas
+      mat = materialFibra(m.material, longo ? [0, longo, 1 - longo, 1] : /spinatus|Teres minor|Subscapularis/i.test(nb) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(nb) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(nb), /Gluteus maximus/i.test(nb) ? S.H[E[n].l === 'esquerdo' ? 'e' : 'd'] : null, longo ? [0.015, 0.04] : null, longo ? [longo, 1 - longo] : null, /Latissimus/i.test(nb) && S.inf ? capsEsc(E[n].l === 'esquerdo' ? 'e' : 'd') : null, ct, /Latissimus/i.test(nb) ? [0.014, 0.35, 0.6] : /(Ascending|Transverse) part of trapezius/i.test(nb) ? [0.024, 0.55, 0.85] : null);   // vasto lateral: a parte de cima perde, para não aparecer através do trato iliotibial   // só os grandes músculos que cobrem o gradil costal contornam as costelas
     }
     else if (ct) {   // músculo sem fibras que participa de um contato: usa o mesmo material, com as fibras desligadas (aS = -9)
       const nv = g.attributes.position.count; g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(nv).fill(-9), 1)); g.setAttribute('aOP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIB', new THREE.BufferAttribute(new Float32Array(nv * 4), 4)); g.setAttribute('aIW', new THREE.BufferAttribute(new Float32Array(nv * 4), 4));
