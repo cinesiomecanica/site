@@ -1051,11 +1051,16 @@ function* pesosGen(d) {
     }
     return { d, src };
   }
+  // torção do antebraço: na pronação o rádio gira inteiro, mas a massa muscular torce aos poucos do cotovelo (parada, com a ulna) ao punho (com o rádio)
+  const nmS = ['campo', ...segs];
+  const TORC = {}; for (const l of ['d', 'e']) { const t = d.torc && d.torc[l], u = idxSeg.get('ulna' + l), r = idxSeg.get('radio' + l), p = u != null && r != null && parMap.get(u + '|' + r); if (!t || !p) continue; const ax = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]], L = Math.hypot(ax[0], ax[1], ax[2]) || 1; const m = idxSeg.get('mao' + l); TORC[l] = { u, r, p, R: t[0], ax: ax.map(v => v / L), L, um: m != null && parMap.get(u + '|' + m), rm: m != null && parMap.get(r + '|' + m) }; }
   for (let mi = 0; mi < malhas.length; mi++) {
     const { id, w, campo, ix } = malhas[mi], n = w.length / 3, idx = new Uint8Array(n * 4), wt = new Float32Array(n * 4), fv = new Float32Array(n).fill(-1), fixo = new Uint8Array(n);
     // eixo mais longo do músculo e os ossos em cada ponta
     let modo = 'prox', ax = 1, lo = 0, hi = 1, sA = 0, sB = 0, ptA = [0, 0, 0], ptB = [0, 0, 0], raioB = 0.15;
     let bi = null, soTronco = false;   // bi: músculo de duas articulações que nasce na pelve, na escápula ou na clavícula
+    const tcM = /\.([rl])$/.exec(id), tc = !campo && tcM ? TORC[tcM[1] === 'r' ? 'd' : 'e'] : null;
+    const tcCl = !tc ? 0 : /pronator teres/i.test(id) ? 2 : /Abductor pollicis longus|Extensor pollicis brevis/i.test(id) ? 3 : /carpi ulnaris|profundus|Anconeus|Brachialis|Triceps|Pronator quadratus|Supinator|biceps brachii|Flexor pollicis longus/i.test(id) ? 0 : 1;
     let serr = null; { const sz = /^Serratus anterior.*\.([rl])$/.exec(id), es = sz && idxSeg.get('esc' + (sz[1] === 'r' ? 'd' : 'e')); if (es != null) { let z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) { const z = w[3 * i + 2]; if (z < z0) z0 = z; if (z > z1) z1 = z; } const zc = (z0 + z1) / 2, th = new Float32Array(n); let t0 = 1e9, t1 = -1e9; for (let i = 0; i < n; i++) { const t = Math.atan2(w[3 * i + 2] - zc, Math.abs(w[3 * i])); th[i] = t; if (t < t0) t0 = t; if (t > t1) t1 = t; } serr = { es, th, t0, t1 }; } }
     if (!campo) {
       const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
@@ -1076,7 +1081,7 @@ function* pesosGen(d) {
       } else if (A.t === 'membro' && B.t === 'membro' && (A.c === B.c || A.c === '*' || B.c === '*')) {
         const ca = A.c === '*' ? B.c : A.c, dif = Math.abs(A.n - B.n);
         if (sA === sB) modo = 'rigido';
-        else if (dif <= 1) modo = 'eixo';
+        else if (dif <= 1 && !(/^(ulna|radio)/.test(nmS[sA]) && /^mao/.test(nmS[sB])) && !(/^(ulna|radio)/.test(nmS[sB]) && /^mao/.test(nmS[sA]))) modo = 'eixo';   // do antebraço à mão não usa fibra reta: a ponta presa na ulna ficava para trás na pronação e o tendão fazia um laço
         else { modo = 'cadeia'; const n0 = Math.min(A.n, B.n), n1 = Math.max(A.n, B.n), o0 = A.n === n0 ? sA : sB;
           if ((n0 === 0 && [...parMap.values()].some(p => p.a === o0 && (p.ombro || p.quad))) || (n1 >= 3 && /^umero/.test(['campo', ...segs][o0] || ''))) bi = { o: o0 };   // também os músculos do antebraço que nascem no úmero e vão até a mão   // a primeira articulação (ombro ou quadril) é resolvida por fibras retas; o resto da cadeia, pelos ossos seguintes
           info.forEach((f, s) => { if (f.t === 'membro' && (f.c === ca || f.c === '*') && f.n >= (bi ? info[o0].n + 1 : n0) && f.n <= n1) livre[s] = 1; });
@@ -1116,6 +1121,17 @@ function* pesosGen(d) {
           if (p) cadeia(p, fm, 1, x, y, z, true); else { prox(x, y, z, 1 - fm, true); seg1(sB, fm); } fv[i] = fm;
         }
         else { prox(x, y, z, 1, soTronco); converter(x, y, z); }
+      }
+      if (tcCl && !dedo) {
+        let wr = 0, wu = 0, wh = 0, wf = 0; const hb = nseg + U + 1;
+        if (tc.um && tc.rm) { const n0 = nc; for (let t = 0; t < n0; t++) { const b = cb[t], pz = cp[t]; if (pz > 0 && b >= hb + tc.um.h[0] && b <= hb + tc.um.h[2]) { cp[t] = 0; cadeia(tc.rm, (b - hb - tc.um.h[0] + 1) / 4, pz, x, y, z, false); } } }   // no punho: nada de meio-termo ulna → mão (dava um laço no tendão); a mão vem do rádio
+        for (let t = 0; t < nc; t++) { const b = cb[t], pz = cp[t]; if (pz <= 0) continue; if (b === tc.r - 1) { wr += pz; wf += pz; } else if (b === tc.u - 1) wu += pz; else if (b >= hb + tc.p.h[0] && b <= hb + tc.p.h[2]) { wh += pz; wf += pz * (b - hb - tc.p.h[0] + 1) / 4; } else continue; cp[t] = 0; }
+        const tt = wr + wu + wh;
+        if (tt > 1e-6) {
+          const t = Math.min(1, Math.max(0, ((x - tc.R[0]) * tc.ax[0] + (y - tc.R[1]) * tc.ax[1] + (z - tc.R[2]) * tc.ax[2]) / tc.L)), t0 = suave(0.08, 0.95, t), rf = wf / tt;
+          const f = tcCl === 2 ? suave(0.02, 0.4, t) : tcCl === 3 ? 1 - 0.3 * (1 - t0) : t0 + (1 - t0) * 0.7 * rf;
+          cadeia(tc.p, Math.min(1, Math.max(0, f)), tt, x, y, z, false);
+        }
       }
       let tot = 0;
       for (let k = 0; k < 4; k++) { let m = -1; for (let t = 0; t < nc; t++) if (cp[t] > 0 && (m < 0 || cp[t] > cp[m])) m = t; if (m < 0) break; idx[4 * i + k] = cb[m]; wt[4 * i + k] = cp[m]; tot += cp[m]; cp[m] = -1; }
@@ -1385,7 +1401,7 @@ const POSE = (() => {
     if (S.pele) return S.pele;
     preparar();
     const nomes = [...S.campo, ...Object.keys(MESH).filter(n => MESH[n].userData.camada === 'musculos')], campo = new Set(S.campo);
-    const dados = () => ({ ...S.grade, yMao: Math.max(S.Wr.d.y, S.Wr.e.y) - 0.035, segs: S.SEGN, pares: S.pares.map(p => ({ a: p.a, b: p.b, h: p.h, P: p.P.toArray(), D: p.D.toArray() })), nseg: S.SEGN.length, FY: S.FY, malhas: nomes.map(n => ({ id: n, w: mundo(MESH[n]), campo: campo.has(n), ix: MESH[n].geometry.index ? Uint32Array.from(MESH[n].geometry.index.array) : null })) });
+    const dados = () => ({ ...S.grade, yMao: Math.max(S.Wr.d.y, S.Wr.e.y) - 0.035, segs: S.SEGN, pares: S.pares.map(p => ({ a: p.a, b: p.b, h: p.h, P: p.P.toArray(), D: p.D.toArray() })), nseg: S.SEGN.length, FY: S.FY, torc: { d: S.Rh.d && S.Uh.d ? [S.Rh.d.toArray(), S.Uh.d.toArray()] : null, e: S.Rh.e && S.Uh.e ? [S.Rh.e.toArray(), S.Uh.e.toArray()] : null }, malhas: nomes.map(n => ({ id: n, w: mundo(MESH[n]), campo: campo.has(n), ix: MESH[n].geometry.index ? Uint32Array.from(MESH[n].geometry.index.array) : null })) });
     S.pele = new Promise(ok => {
       const receber = r => { S.pesos.set(r.id, r); (S.diag = S.diag || {})[r.id] = r.diag; S.prog = r.prog; if (S.onProg) S.onProg(r.prog); };
       const fim = () => { S.peleOk = true; S.onProg = null; ok(); };
