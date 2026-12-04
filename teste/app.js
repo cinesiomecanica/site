@@ -1605,7 +1605,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       const Me = lv[13].clone().multiply(new M4().makeTranslation(0, (g('esc', 'elev', l) + v('escElev') + elevR) / 100, 0)).multiply(em(S.Ct, rY(sg * (g('esc', 'prot', l) + v('escProt') + protR)))).multiply(em(S.G[l], rY(sg * g('esc', 'wing', l))))
         .multiply(em(S.pUR[l], new M4().makeRotationAxis(S.eUR[l], phi * RAD))).multiply(em(S.ac[l], rX(-phi * 0.2))).multiply(em(S.Cs[l], rZ(sg * g('esc', 'rotInf', l)).multiply(rX(g('esc', 'tilt', l)))));   // rotação para cima em torno da acromioclavicular
       { // o ângulo inferior não pode sair do gradil costal: se passar, a escápula gira em torno do eixo vertical da acromioclavicular (contorna o tórax)
-        const ac1 = S.ac[l].clone().applyMatrix4(Me), fora = b => { const p = S.inf[l].clone().applyMatrix4(em(ac1, rY(sg * b)).multiply(Me)); return Math.abs(p.x) - S.torX[l]; };
+        const ac1 = S.ac[l].clone().applyMatrix4(Me), Ti = lv[13].clone().invert(), fora = b => { const p = S.inf[l].clone().applyMatrix4(em(ac1, rY(sg * b)).multiply(Me)).applyMatrix4(Ti); return Math.abs(p.x) - S.torX[l]; };   // medido no tórax (Ti), não no mundo: com o tronco inclinado ou rodado a conta no mundo girava a escápula sem motivo
         if (fora(0) > 0) { let a = 0, bb = 22; if (fora(bb) <= 0) for (let it = 0; it < 18; it++) { const m = (a + bb) / 2; if (fora(m) > 0) a = m; else bb = m; } Me.premultiply(em(ac1, rY(sg * bb))); }   // no máximo 22°: a escápula continua atrás e ao lado do tórax, não vai para a frente
       }
       M['esc' + l] = Me;
@@ -1623,7 +1623,9 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
         M['po' + l] = Dd.pol ? M['mao' + l].clone().multiply(Rax(Dd.pol, Dd.tax, Dd.tsn * 55 * pg)) : M['mao' + l].clone();
       }
       const sc = S.sc[l], sc2 = campoPt(sc), ac2 = S.ac[l].clone().applyMatrix4(Me);
-      const q = new THREE.Quaternion().setFromUnitVectors(S.ac[l].clone().sub(sc).normalize(), ac2.sub(sc2).normalize());
+      // a clavícula gira primeiro junto com o tórax (inclusive em torno do próprio eixo) e depois só o que falta para apontar para o acrômio
+      const qT = new THREE.Quaternion().setFromRotationMatrix(lv[13]), d0c = S.ac[l].clone().sub(sc).normalize().applyQuaternion(qT);
+      const q = new THREE.Quaternion().setFromUnitVectors(d0c, ac2.sub(sc2).normalize()).multiply(qT);
       M['cla' + l] = tra(sc2).multiply(new M4().makeRotationFromQuaternion(q)).multiply(neg(sc));
     }
     if (mv.L) {   // o pé mais baixo fica no chão (no modo livre o corpo "fica em pé" sobre ele; na marcha, como numa esteira)
