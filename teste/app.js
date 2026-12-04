@@ -1434,14 +1434,14 @@ const POSE = (() => {
     if (C && Sh && Wr && cy < Sh.y - 0.04 && cy > Wr.y && Math.hypot(cx - C.x, cz - C.z) < 0.11 && Math.abs(cy - C.y) > 0.03) return { u: CT['cot' + l], sg: cy > C.y ? 1 : -1 };
     return null;
   }
-  function materialFibra(om, lim, torx, esf, fd, fg, cap, ct) {
+  function materialFibra(om, lim, torx, esf, fd, fg, cap, ct, zb) {
     const mat = om.clone(); mat.color = om.color; mat.emissive = om.emissive; const uLim = { value: new THREE.Vector4(...lim) }, uFibD = { value: new THREE.Vector2(...(fd || [0.04, 0.10])) }, uFibG = { value: new THREE.Vector2(...(fg || [0, 1])) }; mat.userData.uLim = uLim; mat.userData.uFibD = uFibD; mat.userData.uFibG = uFibG; mat.userData.cap = cap || null; mat.userData.ct = ct || null; torax(); mat.userData.fibLim = lim; mat.userData.torx = !!torx; mat.userData.esf = esf || null;
     const vert = sh => {   // a deformação (vértices): usada pelo material e pela sombra projetada
-      sh.uniforms.uFibW = uLim; sh.uniforms.uFibD = uFibD; sh.uniforms.uFibG = uFibG; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? (cap ? 2 : 1) : 0 };   // 2: grande dorsal, que guarda mais da distância que tinha das costelas (as pontas das costelas não aparecem através dele)
+      sh.uniforms.uFibW = uLim; sh.uniforms.uFibD = uFibD; sh.uniforms.uFibG = uFibG; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? (cap ? 2 : 1) : 0 }; sh.uniforms.uZb = { value: new THREE.Vector3(...(zb && !/[?&]zb=0/.test(location.search) ? zb : [0, 0, 1])) };   // 2: grande dorsal, que guarda mais da distância que tinha das costelas (as pontas das costelas não aparecem através dele)
       sh.uniforms.uEsf = { value: new THREE.Vector4(esf ? esf.x : 0, esf ? esf.y : 0, esf ? esf.z : 0, esf ? 1 : 0) }; sh.uniforms.uPvM = PV.m; sh.uniforms.uPvMi = PV.mi; sh.uniforms.uEsA = { value: cap ? cap.a : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsB = { value: cap ? cap.b : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsN = { value: cap ? cap.n : new THREE.Vector3() }; { const u = ct ? ct.u : CT.joed; sh.uniforms.uCtP = u.p; sh.uniforms.uCtN = u.n; sh.uniforms.uCtB = u.b; sh.uniforms.uCtK = u.k; sh.uniforms.uCtS = { value: ct ? ct.sg : 0 }; } sh.uniforms.uDf = FORMAS.u; sh.uniforms.uEsM = ES[cap ? cap.l : 'd'].m; sh.uniforms.uEsMi = ES[cap ? cap.l : 'd'].mi;
       sh.vertexShader = sh.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>
-attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; attribute vec3 dfA, dfB, dnA, dnB; uniform vec4 uFibW; uniform vec2 uFibD, uFibG, uDf; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
+attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; attribute vec3 dfA, dfB, dnA, dnB; uniform vec3 uZb; uniform vec4 uFibW; uniform vec2 uFibD, uFibG, uDf; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
 vec3 txE(float y) { float t = clamp((y - uTxY.x) * uTxY.y, 0.0, 14.999); int j = int(floor(t)); return mix(uTx[j], uTx[j + 1], t - float(j)); }
 float txQ(vec3 p) { vec3 e = txE(p.y); vec2 d = abs(vec2(p.x / e.y, (p.z - e.x) / e.z)) + 1e-5; return pow(pow(d.x, uTxY.w) + pow(d.y, uTxY.w), 1.0 / uTxY.w); }
 vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) * sn + ax * dot(ax, v) * (1.0 - cs); }`)
@@ -1489,16 +1489,24 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
   if (uDf.y > 0.0 && dot(dnA, dnA) + dot(dnB, dnB) > 0.0) objectNormal = normalize(mix(dnA, dnB, uDf.x));   // forma calculada: a luz usa a normal da própria forma, não a da fibra reta
 `)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+  // grande dorsal e trapézio (médio e inferior): perto da origem ganham, na profundidade, de quem está por baixo e aparecia através deles; o trapézio ganha mais, para continuar por cima do grande dorsal
+  // (eretores, serrátil posterior inferior) em qualquer pose — a posição na tela não muda, só a ordem de quem fica na frente
+  if (uZb.x > 0.0 && fib) { vec4 c2 = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uZb.x * (1.0 - smoothstep(uZb.y, uZb.z, aS)), 0.0)); gl_Position.z = c2.z / c2.w * gl_Position.w; }`)
+        .replace('#include <shadowmap_vertex>', `
+  // quem ganhou na profundidade também recebe a sombra como se estivesse essa distância mais perto da câmera; senão quem está por baixo, e não aparece mais, deixava a sua sombra em manchas
+  if (uZb.x > 0.0 && fib) worldPosition.xyz += normalize(cameraPosition - worldPosition.xyz) * uZb.x * (1.0 - smoothstep(uZb.y, uZb.z, aS));
+#include <shadowmap_vertex>`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   if (fib) transformed = fibPos;
   if (uCtS != 0.0 && uCtK.w > 0.0) { vec3 rl = transformed - uCtP; float ld = uCtS * dot(rl, uCtN); if (ld < uCtK.x) transformed += uCtN * (uCtS * (uCtK.x - ld) * smoothstep(uCtK.y, uCtK.z, dot(rl, uCtB)) * uCtK.w); }
   if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
     mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
-    mat.customProgramCacheKey = () => 'fibra43';
+    mat.customProgramCacheKey = () => 'fibra47';
     // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-    dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); };
+    dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); sh.uniforms.uZb = { value: new THREE.Vector3(0, 0, 1) }; };   // a sombra usa a profundidade verdadeira, senão o músculo faz sombra em si mesmo
     dm.customProgramCacheKey = () => 'fibraSombra39'; mat.userData.sombra = dm;
     return mat;
   }
@@ -1520,7 +1528,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       // músculos longos que chegam ao úmero por um tendão que contorna o osso (grande dorsal, redondo maior, peitoral maior) e os que esticam muito na elevação do braço:
       // só os últimos centímetros ficam rígidos com o osso; o resto do comprimento divide o esticamento por igual (sem degrau perto das pontas)
       const nb = E[n].b || n, longo = /Teres major|Latissimus|pectoralis major/i.test(nb) ? 0.07 : /Long head of triceps|Coracobrachialis|Pectoralis minor/i.test(nb) ? 0.1 : 0;
-      mat = materialFibra(m.material, longo ? [0, longo, 1 - longo, 1] : /spinatus|Teres minor|Subscapularis/i.test(nb) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(nb) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(nb), /Gluteus maximus/i.test(nb) ? S.H[E[n].l === 'esquerdo' ? 'e' : 'd'] : null, longo ? [0.015, 0.04] : null, longo ? [longo, 1 - longo] : null, /Latissimus/i.test(nb) && S.inf ? capsEsc(E[n].l === 'esquerdo' ? 'e' : 'd') : null, ct);   // só os grandes músculos que cobrem o gradil costal contornam as costelas
+      mat = materialFibra(m.material, longo ? [0, longo, 1 - longo, 1] : /spinatus|Teres minor|Subscapularis/i.test(nb) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(nb) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(nb), /Gluteus maximus/i.test(nb) ? S.H[E[n].l === 'esquerdo' ? 'e' : 'd'] : null, longo ? [0.015, 0.04] : null, longo ? [longo, 1 - longo] : null, /Latissimus/i.test(nb) && S.inf ? capsEsc(E[n].l === 'esquerdo' ? 'e' : 'd') : null, ct, /Latissimus/i.test(nb) ? [0.014, 0.35, 0.6] : /(Ascending|Transverse) part of trapezius/i.test(nb) ? [0.024, 0.55, 0.85] : null);   // só os grandes músculos que cobrem o gradil costal contornam as costelas
     }
     else if (ct) {   // músculo sem fibras que participa de um contato: usa o mesmo material, com as fibras desligadas (aS = -9)
       const nv = g.attributes.position.count; g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(nv).fill(-9), 1)); g.setAttribute('aOP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIB', new THREE.BufferAttribute(new Float32Array(nv * 4), 4)); g.setAttribute('aIW', new THREE.BufferAttribute(new Float32Array(nv * 4), 4));
