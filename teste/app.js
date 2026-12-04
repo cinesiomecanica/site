@@ -152,7 +152,7 @@ async function formasDados() {   // só a lista dos movimentos que têm forma ca
 async function formasMov(id) {
   if (!FORMAS.ok || !FORMAS.idx[id] || FORMAS.movs[id] || FORMAS.pend[id]) return; FORMAS.pend[id] = 1;
   try {
-    const r = await fetch('/teste/formas/' + id + '.bin?v=' + FORMAS.idx[id]); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x33524D46) return;   // 'FMR3': deslocamento a partir do repouso + normais por pose-chave
+    const r = await fetch('/teste/formas/' + id + '.bin?v=' + FORMAS.idx[id]); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x34524D46) return;   // 'FMR4': deslocamento a partir do repouso + normais, poses-chave 0 a n
     const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), m = H.movs[id]; if (!m) return;
     FORMAS.movs[id] = { n: m.n, mus: m.mus, q: H.q, nb: H.nb, buf, base: 8 + nh + ((4 - (8 + nh) % 4) % 4) };
     try { if (POSE.S.ativo && POSE.S.formaId === id) { POSE.S.formaChave = null; POSE.aplicar(POSE.S.k); } } catch (e) {} sujar(4);
@@ -1755,7 +1755,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     S.formaCom = S.formaCom || new Set();
     for (const n in mv.mus) { const c = S.clones.get(n); if (!c) continue; const [off, nv, noff] = mv.mus[n]; if (c.geometry.attributes.position.count !== nv) continue; S.formaCom.add(n);
       const cache = c.userData.dfAt || (c.userData.dfAt = {}), id = S.formaId + ':';
-      const at = i => { if (i === 0) { let z = DFZ.get(nv); if (!z) DFZ.set(nv, z = new THREE.BufferAttribute(new Int16Array(nv * 3), 3)); return z; } return cache[id + i] || (cache[id + i] = new THREE.BufferAttribute(new Int16Array(mv.buf, mv.base + (off + (i - 1) * nv * 3) * 2, nv * 3), 3)); };
+      const at = i => cache[id + i] || (cache[id + i] = new THREE.BufferAttribute(new Int16Array(mv.buf, mv.base + (off + i * nv * 3) * 2, nv * 3), 3));   // a pose-chave 0 também vem do arquivo: há movimentos que não começam no repouso
       const nat = i => cache[id + 'n' + i] || (cache[id + 'n' + i] = new THREE.BufferAttribute(new Int8Array(mv.buf, mv.base + mv.nb + noff + i * nv * 3, nv * 3), 3));
       c.geometry.setAttribute('dfA', at(i0)); c.geometry.setAttribute('dfB', at(i0 + 1));
       if (noff != null) { c.geometry.setAttribute('dnA', nat(i0)); c.geometry.setAttribute('dnB', nat(i0 + 1)); } }
