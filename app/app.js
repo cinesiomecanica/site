@@ -26,21 +26,47 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 // versão celular: menos pixels por quadro (o celular esquenta menos e a bateria dura mais)
 const CEL = () => document.documentElement.classList.contains('cel');
-const ajustarPixels = () => renderer.setPixelRatio(Math.min(devicePixelRatio, CEL() ? 1.5 : 2));
+const ajustarPixels = () => renderer.setPixelRatio(Math.min(devicePixelRatio, CEL() ? 1.25 : 2));   // celular em movimento: leve; parado, a imagem é refeita na resolução cheia (NITIDO)
 ajustarPixels();
-renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);   // o fundo vem do CSS (gradiente + malha)
 const cam = new THREE.PerspectiveCamera(32, 1, 0.02, 30);
-const ctl = new OrbitControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.minDistance = 0.25; ctl.maxDistance = 12; ctl.zoomSpeed = 0.9;
-const hemi = new THREE.HemisphereLight('#dfefff', '#20262e', 1.4); scene.add(hemi);
-const sol = new THREE.DirectionalLight('#ffffff', 2.2); sol.position.set(1.5, 3, 2.5); scene.add(sol);
-const rim = new THREE.DirectionalLight('#7fe9ff', 1.1); rim.position.set(-2, 2, -2.5); scene.add(rim);
-const cam_l = new THREE.DirectionalLight('#ffffff', 0.6); cam.add(cam_l); scene.add(cam);
+const ctl = new OrbitControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.minDistance = 0.12; ctl.maxDistance = 12; ctl.zoomSpeed = 0.9; ctl.zoomToCursor = true;   // a roda do mouse aproxima do ponto onde o cursor está
+const hemi = new THREE.HemisphereLight('#e6efff', '#3d2622', 1.4); scene.add(hemi);   // por baixo a luz volta avermelhada, como rebatida no próprio tecido
+const sol = new THREE.DirectionalLight('#fff6ea', 2.0); sol.position.set(1.5, 3, 2.5); scene.add(sol);   // luz principal: mais suave e levemente quente
+const rim = new THREE.DirectionalLight('#a8dcff', 0.9); rim.position.set(-2, 2, -2.5); scene.add(rim);   // contraluz fria, só para recortar a silhueta
+const cam_l = new THREE.DirectionalLight('#ffffff', 0.35); cam.add(cam_l); scene.add(cam);
+// sombra da luz principal: um músculo faz sombra no outro e o corpo no chão (dá volume e "peso"). O mapa só é refeito quando algo muda de lugar ou de visibilidade.
+const SOMBRA = { on: !/[?&]sombra=0/.test(location.search), suja: true, mov: 0, az: 0, arrastando: false, lento: false, t: 0, n: 0 };
+if (SOMBRA.on) {
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = CEL() ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  sol.castShadow = true; sol.target.position.set(0, 0.9, 0); scene.add(sol.target); sol.position.set(1.5, 3.9, 2.5);
+  const sc = sol.shadow.camera; sc.left = -1.15; sc.right = 1.15; sc.top = 1.2; sc.bottom = -1.2; sc.near = 0.5; sc.far = 9; sc.updateProjectionMatrix();
+  sol.shadow.mapSize.set(CEL() ? 1024 : 2048, CEL() ? 1024 : 2048); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.006; sol.shadow.radius = 3.5;
+  const chao = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: 0.38 })); chao.rotation.x = -Math.PI / 2; chao.position.y = 0.001; chao.receiveShadow = true; chao.raycast = () => {}; scene.add(chao);
+}
+const sombrear = () => { SOMBRA.suja = true; };
+const NITIDO = { on: false, t: 0, pode: (() => { try { return localStorage.getItem('cm-nitido') !== '0'; } catch (e) { return true; } })() };
+canvas.addEventListener('webglcontextlost', () => { if (NITIDO.on) { NITIDO.pode = false; try { localStorage.setItem('cm-nitido', '0'); } catch (e) {} } });   // se o aparelho não aguentar a imagem em resolução cheia, não tenta de novo
+// a luz principal acompanha a câmera (sempre de cima, um pouco à direita de quem olha): o modelo fica bem iluminado de frente, de lado e de costas.
+// No computador ela gira junto; no celular (ou em máquina lenta) só se acomoda quando o dedo solta, para não refazer a sombra a cada quadro.
+ctl.addEventListener('start', () => { SOMBRA.arrastando = true; }); ctl.addEventListener('end', () => { SOMBRA.arrastando = false; sujar(30); });
+function luzSegue() {
+  const az = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z); let d = az - SOMBRA.az; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 0.003) return false;
+  const leve = CEL() || SOMBRA.lento; if (leve && (SOMBRA.arrastando || performance.now() - SOMBRA.mov < 220)) return false;   // no celular a luz (e a sombra) só se acomoda com a câmera parada
+  SOMBRA.az += !leve || Math.abs(d) < 0.03 ? d : d * 0.35;
+  const a = SOMBRA.az + 0.54, b = SOMBRA.az - 2.47; sol.position.set(Math.sin(a) * 2.92, SOMBRA.on ? 3.9 : 3, Math.cos(a) * 2.92); rim.position.set(Math.sin(b) * 3.2, 2, Math.cos(b) * 3.2);
+  SOMBRA.suja = true; return true;
+}
+// intensidades de base; com uma estrutura escolhida, o resto do corpo escurece um pouco (LUZ.k) e ela se destaca
+const LUZ = { hemi: 1.4, sol: 2.0, rim: 0.9, cam: 0.35, env: 0, k: 1, alvo: 1 };
+function luzAplicar() { hemi.intensity = LUZ.hemi * LUZ.k; sol.intensity = LUZ.sol * LUZ.k; rim.intensity = LUZ.rim * LUZ.k; cam_l.intensity = LUZ.cam * LUZ.k; scene.environmentIntensity = LUZ.env * LUZ.k; }
+function luzPasso() { if (SELDIM.value !== SELDIM.alvo) { SELDIM.value += (SELDIM.alvo - SELDIM.value) * 0.25; if (Math.abs(SELDIM.alvo - SELDIM.value) < 0.01 || matchMedia('(prefers-reduced-motion:reduce)').matches) SELDIM.value = SELDIM.alvo; return true; } if (LUZ.k === LUZ.alvo) return false; LUZ.k += (LUZ.alvo - LUZ.k) * 0.22; if (Math.abs(LUZ.alvo - LUZ.k) < 0.004 || matchMedia('(prefers-reduced-motion:reduce)').matches) LUZ.k = LUZ.alvo; luzAplicar(); return true; }
 // luz ambiente de estúdio (reflexos suaves e volume nos músculos): mapa de ambiente gerado na própria GPU, sem download
 import('three/addons/environments/RoomEnvironment.js').then(({ RoomEnvironment }) => {
   if (/[?&]env=0/.test(location.search)) return;
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
-  const q = new URLSearchParams(location.search); scene.environmentIntensity = +(q.get('envI') || 0.25); hemi.intensity = +(q.get('hemi') || 0.5); sujar();   // o ambiente substitui parte da luz difusa
+  const q = new URLSearchParams(location.search); LUZ.env = +(q.get('envI') || 0.42); LUZ.hemi = +(q.get('hemi') || 0.4); if (q.get('sol')) LUZ.sol = +q.get('sol'); luzAplicar(); sujar();   // o ambiente substitui parte da luz difusa
 }).catch(() => {});
 // piso sutil
 const grid = new THREE.GridHelper(4, 40, '#3a4a7a', '#1c2545'); grid.material.transparent = true; grid.material.opacity = 0.6; scene.add(grid);
@@ -48,6 +74,23 @@ let painelAberto = false;
 const LST = { aba: 'musculos', q: '', reg: '', cache: {}, rol: 0, de: false };   // lista de estruturas (estado)
 // desenha só quando algo muda (economiza bateria): cada interação pede alguns quadros
 let suja = 120; const sujar = (n = 50) => { if (suja < n) suja = n; };
+/* ---------- zoom: botões na tela (+, −, enquadrar) e teclas + e − ---------- */
+{
+  const st = document.createElement('style'); st.textContent = '#zoomBox{position:fixed;left:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:6px}#zoomBox button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line,#2e3a66);background:var(--pop,#222d52);color:var(--ink,#f3f5fb);font:700 22px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px #0006}#zoomBox button:active{transform:scale(.94)}#zoomBox output{font:600 11px/1 system-ui,sans-serif;color:var(--ink3,#939dba);text-align:center}html.cel #zoomBox{left:auto;right:10px;bottom:calc(150px + env(safe-area-inset-bottom))}html.cel #zoomBox button{width:38px;height:38px}';
+  document.head.appendChild(st);
+  const box = document.createElement('div'); box.id = 'zoomBox'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Zoom');
+  box.innerHTML = '<button type="button" data-z="in" title="Aproximar (tecla +)" aria-label="Aproximar">+</button><output id="zoomV">100%</output><button type="button" data-z="out" title="Afastar (tecla −)" aria-label="Afastar">−</button><button type="button" data-z="fit" title="Voltar ao enquadramento inicial (tecla 0)" aria-label="Enquadrar" style="font-size:17px">⤢</button>';
+  document.body.appendChild(box);
+  let base = 0, alvo = 0, t0 = 0, de = 0;   // base: distância que vale 100% (a do último enquadramento automático)
+  const dist = () => cam.position.distanceTo(ctl.target), mostra = () => { if (!base) base = dist(); $('zoomV').textContent = Math.round(100 * base / dist()) + '%'; };
+  const ir = d => { cam.position.sub(ctl.target).setLength(Math.min(ctl.maxDistance, Math.max(ctl.minDistance, d))).add(ctl.target); ctl.update(); sujar(20); mostra(); };
+  const passo = () => { const u = Math.min(1, (performance.now() - t0) / 220), e = 1 - Math.pow(1 - u, 3); ir(de + (alvo - de) * e); if (u < 1) requestAnimationFrame(passo); };
+  const zoom = f => { de = dist(); alvo = Math.min(ctl.maxDistance, Math.max(ctl.minDistance, (alvo && Math.abs(alvo - de) > 1e-3 && performance.now() - t0 < 220 ? alvo : de) * f)); t0 = performance.now(); requestAnimationFrame(passo); };
+  box.onclick = e => { const b = e.target.closest('[data-z]'); if (!b) return; if (b.dataset.z === 'fit') { if (base) { de = dist(); alvo = base; t0 = performance.now(); requestAnimationFrame(passo); } } else zoom(b.dataset.z === 'in' ? 0.72 : 1 / 0.72); };
+  addEventListener('keydown', e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '+' || e.key === '=') zoom(0.72); else if (e.key === '-' || e.key === '_') zoom(1 / 0.72); else if (e.key === '0' && base) { de = dist(); alvo = base; t0 = performance.now(); requestAnimationFrame(passo); } });
+  ctl.addEventListener('change', mostra);
+  window.__zoomDef = d => { base = d; alvo = 0; };   // cada enquadramento automático define a distância que vale 100%
+}
 for (const t of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'input', 'change', 'keydown', 'touchmove']) addEventListener(t, () => sujar(), { passive: true, capture: true });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h;
   cam.updateProjectionMatrix(); sujar(); }
@@ -70,15 +113,72 @@ function areaLivre() {
 }
 addEventListener('versao', () => { ajustarPixels(); resize(); sujar(); });
 
+/* ---------- tema (cores e papéis): fica junto do código para valer mesmo com a página em cache ----------
+   quatro níveis de superfície (fundo, painel, cartão, flutuante); dourado = ação principal; verde-água = selecionado e estados; vermelho e azul = origem e inserção */
+{ const st = document.createElement('style'); st.id = 'tema'; st.textContent = ':root{--bg:#080c18;--bg2:#19223f;--card:#111830;--line:#2e3a66;--ink:#f3f5fb;--ink2:#c0c8dc;--ink3:#939dba;--ac:#f7b84b;--ax:#3fd8cb;--sel:#3fd8cb;--pop:#222d52;--mus:#a63a35;--osso:#e4dac6;--ori:#f0655a;--ins:#5c9dff}html,body{background:#080c18}.painel{background:#111830f7}.chip{background:#222d52d9;transition:background .15s,border-color .15s,color .15s}.reg .chip,.ferr .chip{background:none}.ferr,.movbar .chip{background:#222d52e8}.movbar{background:none}.toast,.sug{background:#222d52f5}.sug button:hover,.sug button:focus{background:#ffffff12}#aulaBar{background:#222d52f0}html.cel .tabbar{background:#111830f5}.busca input,.vbtn,#bAula{background:#19223fcc}.busca input:focus{border-color:var(--sel)}.vbtn:hover{color:var(--ink);border-color:#4a5a94}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--sel);outline-offset:2px}.reg .chip.on::after{background:var(--sel)}.chips .chip.on{border-color:#4a5a94}.ferr .chip.on,.movbar .chip.on,#aulaBar button.on,html.aula #bAula{background:var(--sel);border-color:var(--sel);color:#04211f}#bTirar.on{background:#ff8a45;border-color:#ff8a45;color:#1a0b02}.seg button,.acoes button,.mfases button{transition:background .15s,border-color .15s,color .15s}.acoes button:hover,.seg button:hover{border-color:#4a5a94}.seg button.on,.mfases button.on{border-color:var(--sel);color:var(--sel);background:#3fd8cb1c}.smcmp .seg button.on{background:#3fd8cb26}.acoes button.pri{background:var(--ac);border-color:var(--ac);color:#1a1203}.acoes button.pri:hover{border-color:#ffd58a}.abas button.on{background:var(--pop)}html.cel .tabbar button.on{color:var(--sel)}html.cel .tabbar button.on svg{filter:drop-shadow(0 0 6px #3fd8cb66)}.p-b a{color:var(--sel)}.mv input[type=range],.pctl input[type=range]{accent-color:var(--sel)}.pctl-t output,.kp.mt4 b{color:var(--ink)}.smcmp{border-color:var(--line)}.oi .o{color:var(--ori)}.oi .e{color:var(--ins)}#rot span{background:#080c18d9}'; document.head.appendChild(st); }
+/* ---------- fibras e relevo dos músculos: estado e tabela (as funções ficam mais abaixo, em "fibras musculares") ---------- */
+const FIB = { on: false, u: { value: 0 }, leve: { value: 0 }, rel: { value: new THREE.Vector2(+(new URLSearchParams(location.search).get('rel') ?? 0.62), 1 / 230) }, feito: new WeakSet(), pronto: false };   // rel = realce do relevo esculpido no modelo (força, escala)
+// Arquitetura dos músculos penados: [tipo, ângulo de penação em graus, face do músculo onde o desenho aparece de frente,
+//   e, só nos unipenados, para que lado as fibras caminham ao descer].
+// Ângulos: Ward, Eng, Smallwood e Lieber (2009), Clin Orthop Relat Res 467:1074-82, tabela 3 (média de 16 a 21 peças). Tipo: classificação dos livros de anatomia.
+// Quem não está aqui é desenhado com as fibras seguindo a forma do músculo (paralelo, fusiforme ou em leque).
+const ARQ = {
+  'Rectus femoris muscle': ['bi', 13.9, 'ant'], 'Vastus lateralis muscle': ['uni', 18.4, 'ant', 'med'], 'Vastus medialis muscle': ['uni', 29.6, 'ant', 'lat'],
+  'Medial head of gastrocnemius': ['uni', 9.9, 'post', 'lat'], 'Lateral head of gastrocnemius': ['uni', 12.0, 'post', 'med'], 'Soleus muscle': ['multi', 28.3, 'post'],
+  'Extensor digitorum longus': ['uni', 10.8, 'ant', 'med'],
+};
+const TENDAO = /tendon|aponeurosis|Iliotibial tract|Linea alba|ligament|intermuscular septum|Iliopectineal arch/i;
+const CARTILAGEM = /cartilage|disc\b|meniscus|labrum|symphysis/i;
+// sombra de contato gravada no modelo (1 byte por vértice, calculada fora do navegador): o quanto cada ponto fica encoberto pelos vizinhos
+const SB = { u: { value: new THREE.Vector2(0, 0.6) } };
+async function sombraDados() {
+  if (/[?&]contato=0/.test(location.search)) return;
+  try {
+    const buf = await (await fetch('modelo/sombra.bin')).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x32424D53) return;   // 'SMB2': por vértice, sombra de contato e distância ao osso mais próximo (0–20 mm)
+    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), base = 8 + nh;
+    for (const n in MESH) { const m = MESH[n], g = m.geometry; if (!g || !g.attributes.position || m.userData.camada === 'insercoes') continue; const c = H[n], nv = g.attributes.position.count;
+      const a = c && c[1] === nv ? new Uint8Array(buf, base + 2 * c[0], 2 * nv) : new Uint8Array(2 * nv).fill(255); g.setAttribute('sbV', new THREE.BufferAttribute(a, 2, true)); }
+    let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on; } catch (e) {}
+    for (const [n, cl] of cls) { const at = MESH[n] && MESH[n].geometry.attributes.sbV; if (at) cl.geometry.setAttribute('sbV', at); }
+    SB.u.value.set(1, vivo ? 0.42 : 0.6); sujar(4);   // no computador já existe a oclusão calculada ao vivo: a gravada entra mais leve
+  } catch (e) { console.warn('sombra de contato', e); }
+}
+/* ---------- formas calculadas fora do site: correção por vértice, por movimento e por pose-chave (ver ferramentas: exp.py, sim.py, formas.py) ---------- */
+const FORMAS = { ok: false, idx: {}, movs: {}, pend: {}, u: { value: new THREE.Vector2(0, 0) } };   // formas calculadas fora do site; u: mistura entre as duas poses-chave vizinhas, escala (0 = desligado)
+async function formasDados() {   // só a lista dos movimentos que têm forma calculada; o arquivo de cada movimento é baixado quando o movimento é aberto
+  if (/[?&]formas=0/.test(location.search)) return;
+  try { const r = await fetch('/app/formas/index.json'); if (!r.ok) return; FORMAS.idx = await r.json(); FORMAS.ok = true; try { if (POSE.S.ativo) POSE.aplicar(POSE.S.k); } catch (e) {} } catch (e) { console.warn('formas', e); }
+}
+async function formasMov(id) {
+  if (!FORMAS.ok || !FORMAS.idx[id] || FORMAS.movs[id] || FORMAS.pend[id]) return; FORMAS.pend[id] = 1;
+  try {
+    const r = await fetch('/app/formas/' + id + '.bin?v=' + FORMAS.idx[id]); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x34524D46) return;   // 'FMR4': deslocamento a partir do repouso + normais, poses-chave 0 a n
+    const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), m = H.movs[id]; if (!m) return;
+    FORMAS.movs[id] = { n: m.n, mus: m.mus, q: H.q, nb: H.nb, buf, base: 8 + nh + ((4 - (8 + nh) % 4) % 4) };
+    try { if (POSE.S.ativo && (POSE.S.formaId === id || (movAtivo && movAtivo.id === 'livre'))) { POSE.S.formaChave = null; POSE.aplicar(POSE.S.k); } } catch (e) {} sujar(4);
+  } catch (e) { console.warn('formas', id, e); } finally { delete FORMAS.pend[id]; }
+}
+const SELDIM = { value: 0, alvo: 0 };   // quanto o resto do corpo está apagado (0 a 1) enquanto há uma estrutura escolhida
+const BORDA = `
+{ float bnv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); gl_FragColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.42, bnv)); }`;   // contorno: cada peça escurece na borda, como num desenho anatômico
+const APAGA = `
+if (uDim > 0.0 && uSelf < 0.5) { float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(lum * (0.64 - 0.24 * min(lum, 1.0))) * vec3(0.97, 0.96, 1.07), uDim); }`;
+const selU = mat => mat.userData.fibU ? mat.userData.fibU.uSelf : mat.userData.uSelf;
+const fibU = m => m.userData.fibU || (m.userData.fibU = { uSelf: { value: 0 }, uFP: { value: new THREE.Vector4(0, 0, 0, 0) }, uFT: { value: new THREE.Vector4(0, 0, 0.3, 0.03) } });
 /* ---------- materiais ---------- */
-const COR = { ossos: '#e9e2d2', musculos: '#c4473c', articulacoes: '#d9c27a' };
+const COR = { ossos: '#e4dac6', musculos: '#a63a35', articulacoes: '#d9c27a' };   // vermelho profundo e uniforme; ossos em marfim
 const hash = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
 function material(nome, camada) {
   const e = E[nome] || {};
-  if (camada === 'insercoes') return new THREE.MeshStandardMaterial({ color: e.t === 'origem' ? '#ef4b3f' : '#3d8bfd', roughness: 0.5, emissive: e.t === 'origem' ? '#5a0c08' : '#08214a', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const c = new THREE.Color(COR[camada]);
-  if (camada === 'musculos') c.offsetHSL(((hash(e.b || nome) % 100) / 100) * 0.02, 0, ((hash((e.b || nome) + 'x') % 100) / 100) * 0.06 - 0.03);
-  const m = new THREE.MeshStandardMaterial({ color: c, roughness: camada === 'ossos' ? 0.62 : 0.5, metalness: 0 });
+  if (camada === 'insercoes') return new THREE.MeshStandardMaterial({ color: e.t === 'origem' ? '#f0655a' : '#5c9dff', roughness: 0.5, emissive: e.t === 'origem' ? '#5a0c08' : '#08214a', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // tecido de cada peça, pelo nome que o modelo traz: tendões, aponeuroses e septos vêm junto dos músculos; cartilagens junto dos ossos; discos e meniscos junto dos ligamentos
+  const tendao = camada === 'musculos' && TENDAO.test(e.b || ''), cart = (camada === 'ossos' || camada === 'articulacoes') && CARTILAGEM.test(e.b || '');
+  const c = new THREE.Color(tendao ? '#dccfba' : cart ? '#d2dcdd' : COR[camada]);
+  const h01 = s => ((hash(s) % 100) + 100) % 100 / 100;
+  if (camada === 'musculos' && !tendao) c.offsetHSL((h01(e.b || nome) - 0.5) * 0.012, 0, (h01((e.b || nome) + 'x') - 0.5) * 0.07);   // variação pequena entre vizinhos: separa os músculos sem virar laranja ou rosa
+  const m = new THREE.MeshStandardMaterial({ color: c, roughness: tendao ? 0.46 : cart ? 0.5 : camada === 'ossos' ? 0.7 : camada === 'musculos' ? 0.56 : 0.5, metalness: 0 });
+  if (camada === 'musculos') { fibMaterial(m); if (tendao) fibU(m).uFP.value.x = 1; }   // tendão: mesmos veios, sem o rosado e sem a faixa clara nas pontas
+  else relMaterial(m, camada === 'ossos' ? 0.5 : 0.4);   // ossos, cartilagens e ligamentos: só o realce do relevo
   if (camada === 'musculos') m.side = THREE.DoubleSide;   // malhas abertas (adutores, períneo): sem isso o músculo parece "cortado"
   if (camada === 'articulacoes') { m.transparent = true; m.opacity = 0.85; }
   return m;
@@ -96,8 +196,8 @@ function carregar(nome, pct0, pct1) {
     const grp = g.scene; grp.name = nome;
     const J = g.parser.json, A = g.parser.associations;
     const nomeOrig = o => { for (const x of [o, o.parent]) { const a = x && A.get(x); if (a && a.nodes !== undefined) return J.nodes[a.nodes].name.replace(/\.\d{3}$/, ''); } return o.name; };
-    grp.traverse(o => { if (o.isMesh) { const n0 = nomeOrig(o), n = TROCA[n0] || n0; if (!E[n]) { o.visible = false; return; } o.name = n; o.material = material(n, nome); o.userData.camada = nome; MESH[n] = o; } });
-    scene.add(grp); CAMADAS[nome] = grp; sujar(); ok(grp);
+    grp.traverse(o => { if (o.isMesh) { const n0 = nomeOrig(o), n = TROCA[n0] || n0; if (!E[n]) { o.visible = false; return; } o.name = n; o.material = material(n, nome); o.userData.camada = nome; MESH[n] = o; o.receiveShadow = true; o.castShadow = nome !== 'insercoes'; } });
+    scene.add(grp); CAMADAS[nome] = grp; sombrear(); sujar(); ok(grp);
   }, ev => { if (ev.total && $('cBar')) $('cBar').style.width = (pct0 + (pct1 - pct0) * ev.loaded / ev.total) + '%'; }, err));
 }
 const cargaMusc = carregar('musculos', 35, 90);   // ossos e músculos baixam ao mesmo tempo
@@ -105,7 +205,7 @@ await carregar('ossos', 0, 35);
 const EIXO = new THREE.Box3().setFromObject(CAMADAS.ossos).getCenter(new THREE.Vector3());   // eixo do corpo (x, z)
 $('cTxt').textContent = 'Carregando os músculos…';
 await cargaMusc;
-$('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450);
+$('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombraDados(); formasDados();
 setTimeout(() => { $('dica').style.opacity = 0; }, 6000);
 // camadas extras ficam para quando forem ligadas
 async function garantir(c) { if (!CAMADAS[c]) { await carregar(c, 0, 100); } }
@@ -125,6 +225,7 @@ function aplicarVis() {
     if (c === 'musculos' && !m.userData.tec0) { const tr = !!filtroInsercao && e.b === filtroInsercao; if (m.material.transparent !== tr) { m.material.transparent = tr; m.material.opacity = tr ? 0.33 : 1; m.material.depthWrite = !tr; m.material.needsUpdate = true; } }
   }
   if (window.POSE_ON) POSE.sinc();
+  HULL.sinc(); sombrear();
 }
 $('camadas').addEventListener('click', async ev => {
   const b = ev.target.closest('.chip'); if (!b) return; const c = b.dataset.c;
@@ -137,6 +238,7 @@ $('camadas').addEventListener('click', async ev => {
 /* ---------- câmera ---------- */
 const anim = { de: null, ate: null, t: 1, t0: 0 };
 function voar(alvo, dist, dir = new THREE.Vector3(0.35, 0.12, 1), comPainel = true) {
+  if (window.__zoomDef) window.__zoomDef(dist);
   const t = new THREE.Vector3(...alvo);
   if (comPainel && (CEL() || innerWidth < 900)) {   // no celular o painel cobre a parte de baixo: sobe o objeto na tela
     const A = areaLivre(); dist *= Math.min(2.6, Math.max(1, 0.72 * innerHeight / (A.y1 - A.y0)));   // a área livre é menor: afasta a câmera para caber
@@ -163,13 +265,41 @@ function focar(nome, mult = 2.2) {
 }
 /* ---------- seleção ---------- */
 let sel = null;
-const HL = new THREE.Color('#ffb020');
+// a estrutura escolhida fica na luz cheia, com contorno e brilho de borda verde-água, e o resto do corpo escurece um pouco.
+// Três camadas desenhadas por cima dela (nada muda no material, então não interfere nos outros modos):
+//   contorno = casca um pouco maior vista por trás; brilho = devolve a luz e acende as bordas; fantasma = silhueta que aparece
+//   mesmo atrás de outros músculos (mostra onde fica uma estrutura profunda escolhida pela lista ou pela busca)
+const HL = new THREE.Color('#3fd8cb');
+const HULL = (() => {
+  const uC = { value: new THREE.Color() }, uB = { value: new THREE.Color() };
+  const vs = 'uniform float uW; varying float vF;\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalMatrix * normal; float ln = length(n); n = ln > 1e-6 ? n / ln : vec3(0.0, 0.0, 1.0); mv.xyz += n * uW * max(0.05, -mv.z); vF = clamp(abs(dot(n, normalize(-mv.xyz))), 0.0, 1.0); gl_Position = projectionMatrix * mv; }';
+  const mk = (corpo, o) => new THREE.ShaderMaterial(Object.assign({ uniforms: { uW: { value: 0 }, uC, uB, uK: { value: 1 } }, vertexShader: vs, fragmentShader: 'uniform vec3 uC; uniform vec3 uB; uniform float uK; varying float vF;\nvoid main(){ ' + corpo + ' }', transparent: true, depthWrite: false, toneMapped: false }, o));
+  const M = {
+    contorno: mk('gl_FragColor = vec4(uC, 0.95);', { side: THREE.BackSide }),
+    brilho: mk('float f = clamp(vF, 0.0, 1.0), r = pow(1.0 - f, 2.6); gl_FragColor = vec4(uB * (uK * f) + uC * (0.95 * r + 0.05), 1.0);', { side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    fantasma: mk('float f = clamp(vF, 0.0, 1.0), r = pow(1.0 - f, 1.8); gl_FragColor = vec4(uC, 0.09 + 0.45 * r);', { side: THREE.FrontSide, depthFunc: THREE.GreaterDepth }),   // só onde está encoberta
+  };
+  const ms = Object.entries(M).map(([k, mt], i) => { const h = new THREE.Mesh(undefined, mt); h.userData.k = k; h.raycast = () => {}; h.renderOrder = 6 + i; h.frustumCulled = false; return h; });
+  let linear = null;
+  const px = () => { M.contorno.uniforms.uW.value = (CEL() ? 2.6 : 3) * 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, innerHeight); };
+  // com a oclusão ligada (computador) a imagem é montada em luz linear; sem ela (celular) as camadas somam direto na cor da tela
+  const cores = () => { const m = sel && MESH[sel]; uC.value.copy(HL); if (m) uB.value.copy(m.material.color); if (!linear) { uC.value.convertLinearToSRGB(); uB.value.convertLinearToSRGB(); } M.brilho.uniforms.uK.value = 0; };
+  addEventListener('resize', px); addEventListener('versao', px);
+  const sinc = () => {
+    const m = sel && MESH[sel], ok = !!m && !window.POSE_ON && !m.isSkinnedMesh, vidro = ok && m.material.transparent;
+    for (const h of ms) { const usa = ok && (h.userData.k === 'fantasma' || !vidro); if (usa) { if (h.parent !== m) { h.geometry = m.geometry; m.add(h); } } else if (h.parent) h.parent.remove(h); }
+    if (ok) { px(); cores(); }
+    return ok;
+  };
+  return { sinc, saida: l => { l = !!l; if (l !== linear) { linear = l; cores(); } } };
+})();
 function destacar(nome) {
-  if (sel && MESH[sel]) MESH[sel].material.emissive.copy(MESH[sel].userData.em0 || new THREE.Color(0));
-  sel = nome; const m = MESH[nome]; if (!m) return;
+  if (sel && MESH[sel]) { MESH[sel].material.emissive.copy(MESH[sel].userData.em0 || new THREE.Color(0)); const u0 = selU(MESH[sel].material); if (u0) u0.value = 0; }
+  sel = nome; const m = MESH[nome]; SELDIM.alvo = m ? 0.82 : 0; { const u1 = m && selU(m.material); if (u1) u1.value = 1; } const camadas = HULL.sinc(); sujar(60); if (!m) return;
   if (!m.userData.em0) m.userData.em0 = m.material.emissive.clone();
-  m.material.emissive.copy(HL).multiplyScalar(0.22);
+  if (!camadas) m.material.emissive.copy(m.material.color).multiplyScalar(0.22).add(_hl.copy(HL).multiplyScalar(0.05));   // em movimento (músculo preso ao esqueleto) vale só o brilho próprio
 }
+const _hl = new THREE.Color();
 const ray = new THREE.Raycaster(); const pt = new THREE.Vector2(); let down = null;
 const mirar = e => { pt.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(pt, cam); };
 const tocado = e => { mirar(e); const h = ray.intersectObjects([...Object.values(CAMADAS).filter(Boolean), ...(window.POSE_ON ? POSE.alvos() : [])], true).find(h => h.object.visible && h.object.isMesh); return h && h.object; };
@@ -241,7 +371,7 @@ function abrir(nome) {
       focar(nome, 2.4); }
   };
 }
-function fechar() { LST.de = false; $('painel').classList.remove('on'); painelAberto = false; resize(); if (sel && MESH[sel]) MESH[sel].material.emissive.copy(MESH[sel].userData.em0 || new THREE.Color(0)); sel = null; }
+function fechar() { LST.de = false; $('painel').classList.remove('on'); painelAberto = false; resize(); destacar(null); }
 $('pX').onclick = fechar;
 $('bLado').onclick = () => { soDireito = !soDireito; $('bLado').classList.toggle('on', soDireito); aplicarVis(); };
 
@@ -402,7 +532,7 @@ async function prepararMov(id) {
     po.scale.setScalar(0.006); po.position.copy(O); pi.scale.setScalar(0.006); [tubo, po, pi].forEach(o => o.renderOrder = 10);
     grupo.add(tubo, po, pi); J.mus.push({ nome, cor, O, I0: I, I: I.clone(), tubo, pi, min });
   }
-  const verde = new THREE.MeshBasicMaterial({ color: '#2fd3c6', depthTest: false });
+  const verde = new THREE.MeshBasicMaterial({ color: '#3fd8cb', depthTest: false });
   const eixo = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.18, 12).rotateZ(Math.PI / 2), verde); eixo.position.copy(J.C); eixo.renderOrder = 11; grupo.add(eixo);
   const bola = new THREE.Mesh(esf, verde); bola.scale.setScalar(0.008); bola.position.copy(J.C); bola.renderOrder = 11; grupo.add(bola);
   J.seta = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), L, 0.16, '#ffd43b', 0.03, 0.018);
@@ -480,13 +610,13 @@ function desenharGraf() {
   const pl = 34, pr = 34, pt = 10, pb = 22, W = w - pl - pr, H = h - pt - pb;
   const tMax = Math.max(1, ...MOV.curva.map(c => c[1])) * 1.1, mMax = Math.max(1, ...MOV.curva.map(c => c[2])) * 1.15;
   const X = a => pl + a / mx * W, Yt = t => pt + H - t / tMax * H, Ym = m => pt + H - m / mMax * H;
-  x.font = '10px Instrument Sans, sans-serif'; x.fillStyle = '#73839a'; x.strokeStyle = '#243344'; x.lineWidth = 1;
+  x.font = '10px Instrument Sans, sans-serif'; x.fillStyle = '#939dba'; x.strokeStyle = '#243344'; x.lineWidth = 1;
   for (const a of [0, 45, 90, 135]) { if (a > mx) continue; x.beginPath(); x.moveTo(X(a), pt); x.lineTo(X(a), pt + H); x.stroke(); x.textAlign = 'center'; x.fillText(a + '°', X(a), h - 6); }
   x.textAlign = 'right'; x.fillText(f1(tMax / 1.1, 0), pl - 4, Yt(tMax / 1.1) + 3); x.fillText('0', pl - 4, pt + H + 3);
   x.textAlign = 'left'; x.fillText(f1(mMax / 1.15, 1), w - pr + 4, Ym(mMax / 1.15) + 3);
   const linha = (f, cor, lw) => { x.beginPath(); MOV.curva.forEach((c, i) => { const px = X(c[0]), py = f(c); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.strokeStyle = cor; x.lineWidth = lw; x.stroke(); };
   linha(c => Ym(c[2]), J.mus[0] ? J.mus[0].cor : '#ff5d73', 1.6); linha(c => Yt(c[1]), '#ffd43b', 2.4);
-  x.strokeStyle = '#2fd3c6'; x.lineWidth = 1.5; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(X(MOV.ang), pt); x.lineTo(X(MOV.ang), pt + H); x.stroke(); x.setLineDash([]);
+  x.strokeStyle = '#3fd8cb'; x.lineWidth = 1.5; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(X(MOV.ang), pt); x.lineTo(X(MOV.ang), pt + H); x.stroke(); x.setLineDash([]);
   x.fillStyle = '#ffd43b'; x.beginPath(); x.arc(X(MOV.ang), Yt(Math.abs(MOV.ult.total)), 4, 0, 7); x.fill();
 }
 function painelMov() {
@@ -524,7 +654,7 @@ async function entrarMov(id = 'cotovelo') {
   Object.assign(MOV, { on: true, j: id, J, vis: J.vis, ang: c.ang0, carga: c.carga0, alfa: c.posicoes[0][0] });
   document.body.classList.add('mov'); if (modoTirar) $('bTirar').click();
   J.grupo.visible = true; grid.visible = false;
-  $('rot').innerHTML = `<span id="rAng" style="color:#2fd3c6"></span><span id="rD" style="color:#ffd43b"></span><span id="rEixo" style="color:#2fd3c6;font-weight:500;font-size:11px">${c.eixo}</span>`; $('rot').style.display = '';
+  $('rot').innerHTML = `<span id="rAng" style="color:#3fd8cb"></span><span id="rD" style="color:#ffd43b"></span><span id="rEixo" style="color:#3fd8cb;font-weight:500;font-size:11px">${c.eixo}</span>`; $('rot').style.display = '';
   aplicarVis(); destacar(null); painelMov(); movAplicar();
   enquadrar();
   toast(`Arraste a ${c.seg} para mover o ${c.titulo.split(' ')[0].toLowerCase()}`);
@@ -632,7 +762,7 @@ async function prepararAg() {
   // linha da gravidade da barra e distâncias horizontais até cada articulação
   const tr = (cor, dash) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), dash ? new THREE.LineDashedMaterial({ color: cor, dashSize: 0.012, gapSize: 0.008, depthTest: false }) : new THREE.LineBasicMaterial({ color: cor, depthTest: false })); l.renderOrder = 12; grupo.add(l); return l; };
   AG.linhaG = tr('#ffd43b'); AG.dH = tr('#ff5d73', 1); AG.dK = tr('#ff9f43', 1); AG.dA = tr('#94d82d', 1);
-  const verde = new THREE.MeshBasicMaterial({ color: '#2fd3c6', depthTest: false });
+  const verde = new THREE.MeshBasicMaterial({ color: '#3fd8cb', depthTest: false });
   AG.juntas = ['A', 'K', 'H'].map(() => { const b = new THREE.Mesh(esf, verde); b.scale.setScalar(0.012); b.renderOrder = 11; grupo.add(b); return b; });
   AG.pronto = true;
 }
@@ -714,12 +844,12 @@ function agGraf() {
   const pl = 34, pr = 10, pt = 10, pb = 22, W = w - pl - pr, H = h - pt - pb;
   const vals = AG.curva.flatMap(c => c.slice(1)), mx = Math.max(10, ...vals) * 1.1, mn = Math.min(0, ...vals) * 1.1;
   const X = k => pl + k / 130 * W, Y = v => pt + H - (v - mn) / (mx - mn) * H;
-  x.font = '10px Instrument Sans, sans-serif'; x.fillStyle = '#73839a'; x.strokeStyle = '#243344'; x.lineWidth = 1;
+  x.font = '10px Instrument Sans, sans-serif'; x.fillStyle = '#939dba'; x.strokeStyle = '#243344'; x.lineWidth = 1;
   for (const k of [0, 45, 90, 120]) { x.beginPath(); x.moveTo(X(k), pt); x.lineTo(X(k), pt + H); x.stroke(); x.textAlign = 'center'; x.fillText(k + '°', X(k), h - 6); }
   x.beginPath(); x.moveTo(pl, Y(0)); x.lineTo(pl + W, Y(0)); x.stroke();
   x.textAlign = 'right'; x.fillText(f1(mx / 1.1, 0), pl - 4, Y(mx / 1.1) + 3); x.fillText('0', pl - 4, Y(0) + 3);
   [[1, '#ff5d73'], [2, '#ff9f43'], [3, '#94d82d']].forEach(([i, cor]) => { x.beginPath(); AG.curva.forEach((c, j) => { j ? x.lineTo(X(c[0]), Y(c[i])) : x.moveTo(X(c[0]), Y(c[i])); }); x.strokeStyle = cor; x.lineWidth = 2; x.stroke(); });
-  x.strokeStyle = '#2fd3c6'; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(X(AG.k), pt); x.lineTo(X(AG.k), pt + H); x.stroke(); x.setLineDash([]);
+  x.strokeStyle = '#3fd8cb'; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(X(AG.k), pt); x.lineTo(X(AG.k), pt + H); x.stroke(); x.setLineDash([]);
 }
 function painelAg() {
   $('pT').textContent = 'Agachamento · biomecânica'; $('pS').innerHTML = '<span class="tag">cadeia fechada</span>tornozelo, joelho e quadril';
@@ -897,10 +1027,41 @@ function* pesosGen(d) {
     }
     idx.set(I0); wt.set(W0);
   }
+  // malha soldada (vértices repetidos nas costuras contam como um só) e seus vizinhos
+  function grafo(n, w, ix) {
+    const rep = new Int32Array(n), mp = new Map();
+    for (let i = 0; i < n; i++) { const k = Math.round(w[3 * i] * 2e4) + ',' + Math.round(w[3 * i + 1] * 2e4) + ',' + Math.round(w[3 * i + 2] * 2e4); const r = mp.get(k); if (r === undefined) { mp.set(k, i); rep[i] = i; } else rep[i] = r; }
+    const cont = new Int32Array(n), ini = new Int32Array(n + 1);
+    for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = rep[ix[t + e]], b = rep[ix[t + (e + 1) % 3]]; if (a !== b) { cont[a]++; cont[b]++; } }
+    for (let i = 0; i < n; i++) ini[i + 1] = ini[i] + cont[i];
+    const viz = new Int32Array(ini[n]), pos = ini.slice(0, n);
+    for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = rep[ix[t + e]], b = rep[ix[t + (e + 1) % 3]]; if (a !== b) { viz[pos[a]++] = b; viz[pos[b]++] = a; } }
+    return { rep, ini, viz };
+  }
+  // distância medida pela superfície do músculo até um conjunto de vértices (e qual deles é o mais próximo)
+  function geod(G, w, n, fontes) {
+    const { rep, ini, viz } = G, d = new Float64Array(n).fill(1e9), src = new Int32Array(n).fill(-1), hp = [], hd = [];
+    const push = (v, dv) => { let i = hp.length; hp.push(v); hd.push(dv); while (i > 0) { const p = (i - 1) >> 1; if (hd[p] <= dv) break; hp[i] = hp[p]; hd[i] = hd[p]; i = p; } hp[i] = v; hd[i] = dv; };
+    for (const f of fontes) { const r = rep[f]; if (d[r] > 0) { d[r] = 0; src[r] = r; push(r, 0); } }
+    while (hp.length) {
+      const v = hp[0], dv = hd[0], lv = hp.pop(), ld = hd.pop(), m = hp.length;
+      if (m) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= m) break; if (c + 1 < m && hd[c + 1] < hd[c]) c++; if (hd[c] >= ld) break; hp[i] = hp[c]; hd[i] = hd[c]; i = c; } hp[i] = lv; hd[i] = ld; }
+      if (dv > d[v]) continue;
+      for (let q = ini[v]; q < ini[v + 1]; q++) { const u = viz[q], nd = dv + Math.hypot(w[3 * u] - w[3 * v], w[3 * u + 1] - w[3 * v + 1], w[3 * u + 2] - w[3 * v + 2]); if (nd < d[u]) { d[u] = nd; src[u] = src[v]; push(u, nd); } }
+    }
+    return { d, src };
+  }
+  // torção do antebraço: na pronação o rádio gira inteiro, mas a massa muscular torce aos poucos do cotovelo (parada, com a ulna) ao punho (com o rádio)
+  const nmS = ['campo', ...segs];
+  const TORC = {}; for (const l of ['d', 'e']) { const t = d.torc && d.torc[l], u = idxSeg.get('ulna' + l), r = idxSeg.get('radio' + l), p = u != null && r != null && parMap.get(u + '|' + r); if (!t || !p) continue; const ax = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]], L = Math.hypot(ax[0], ax[1], ax[2]) || 1; const m = idxSeg.get('mao' + l); TORC[l] = { u, r, p, R: t[0], ax: ax.map(v => v / L), L, um: m != null && parMap.get(u + '|' + m), rm: m != null && parMap.get(r + '|' + m) }; }
   for (let mi = 0; mi < malhas.length; mi++) {
     const { id, w, campo, ix } = malhas[mi], n = w.length / 3, idx = new Uint8Array(n * 4), wt = new Float32Array(n * 4), fv = new Float32Array(n).fill(-1), fixo = new Uint8Array(n);
     // eixo mais longo do músculo e os ossos em cada ponta
     let modo = 'prox', ax = 1, lo = 0, hi = 1, sA = 0, sB = 0, ptA = [0, 0, 0], ptB = [0, 0, 0], raioB = 0.15;
+    let bi = null, soTronco = false;   // bi: músculo de duas articulações que nasce na pelve, na escápula ou na clavícula
+    const tcM = /\.([rl])$/.exec(id), tc = !campo && tcM ? TORC[tcM[1] === 'r' ? 'd' : 'e'] : null;
+    const tcCl = !tc ? 0 : /pronator teres/i.test(id) ? 2 : /Abductor pollicis longus|Extensor pollicis brevis/i.test(id) ? 3 : /carpi ulnaris|profundus|Anconeus|Brachialis|Triceps|Pronator quadratus|Supinator|biceps brachii|Flexor pollicis longus/i.test(id) ? 0 : 1;
+    let serr = null; { const sz = /^Serratus anterior.*\.([rl])$/.exec(id), es = sz && idxSeg.get('esc' + (sz[1] === 'r' ? 'd' : 'e')); if (es != null) { let z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) { const z = w[3 * i + 2]; if (z < z0) z0 = z; if (z > z1) z1 = z; } const zc = (z0 + z1) / 2, th = new Float32Array(n); let t0 = 1e9, t1 = -1e9; for (let i = 0; i < n; i++) { const t = Math.atan2(w[3 * i + 2] - zc, Math.abs(w[3 * i])); th[i] = t; if (t < t0) t0 = t; if (t > t1) t1 = t; } serr = { es, th, t0, t1 }; } }
     if (!campo) {
       const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
       for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { const v = w[3 * i + a]; if (v < mn[a]) mn[a] = v; if (v > mx[a]) mx[a] = v; }
@@ -920,9 +1081,14 @@ function* pesosGen(d) {
       } else if (A.t === 'membro' && B.t === 'membro' && (A.c === B.c || A.c === '*' || B.c === '*')) {
         const ca = A.c === '*' ? B.c : A.c, dif = Math.abs(A.n - B.n);
         if (sA === sB) modo = 'rigido';
-        else if (dif <= 1) modo = 'eixo';
-        else { modo = 'cadeia'; const n0 = Math.min(A.n, B.n), n1 = Math.max(A.n, B.n); info.forEach((f, s) => { if (f.t === 'membro' && (f.c === ca || f.c === '*') && f.n >= n0 && f.n <= n1) livre[s] = 1; }); }
+        else if (dif <= 1 && !(/^(ulna|radio)/.test(nmS[sA]) && /^mao/.test(nmS[sB])) && !(/^(ulna|radio)/.test(nmS[sB]) && /^mao/.test(nmS[sA]))) modo = 'eixo';   // do antebraço à mão não usa fibra reta: a ponta presa na ulna ficava para trás na pronação e o tendão fazia um laço
+        else { modo = 'cadeia'; const n0 = Math.min(A.n, B.n), n1 = Math.max(A.n, B.n), o0 = A.n === n0 ? sA : sB;
+          if ((n0 === 0 && [...parMap.values()].some(p => p.a === o0 && (p.ombro || p.quad))) || (n1 >= 3 && /^umero/.test(['campo', ...segs][o0] || ''))) bi = { o: o0 };   // também os músculos do antebraço que nascem no úmero e vão até a mão   // a primeira articulação (ombro ou quadril) é resolvida por fibras retas; o resto da cadeia, pelos ossos seguintes
+          info.forEach((f, s) => { if (f.t === 'membro' && (f.c === ca || f.c === '*') && f.n >= (bi ? info[o0].n + 1 : n0) && f.n <= n1) livre[s] = 1; });
+          if (/carpi ulnaris/i.test(id)) ['campo', ...segs].forEach((nm, s) => { if (/^radio/.test(nm)) livre[s] = 0; }); }   // flexor e extensor ulnar do carpo correm pela ulna: não seguem o rádio na pronação
       } else if (A.t !== B.t) { modo = 'misto'; info.forEach((f, s) => { if (f.t === 'tronco' || f.c === '*') livre[s] = 1; }); if (A.t === 'membro') { const t = sA; sA = sB; sB = t; lo = hi + (hi = lo, 0); ptB = tip(0); } }
+      else if (A.t === 'tronco' && B.t === 'tronco') { soTronco = true; info.forEach((f, s) => { if (f.t === 'tronco' || f.c === '*') livre[s] = 1; }); }   // músculo do tronco: nunca segue a escápula nem o braço, mesmo passando por baixo deles
+      if (/^Iliopectineal arch/.test(id)) { const pv = idxSeg.get('pelve'); if (pv != null) { modo = 'rigido'; sA = sB = pv; bi = null; } }   // faixa de fáscia da pelve
     }
     for (let i = 0; i < n; i++) {
       const x = w[3 * i], y = w[3 * i + 1], z = w[3 * i + 2]; nc = 0;
@@ -934,6 +1100,7 @@ function* pesosGen(d) {
         fj = 0; ff = 0; if (y >= FY[U]) { fj = U - 1; ff = 1; } else if (y > FY[0]) { while (y >= FY[fj + 1]) fj++; ff = (y - FY[fj]) / (FY[fj + 1] - FY[fj]); }
       }
       if (dedo) {}
+      else if (serr) { const f = suave(0.5, 0.96, (serr.t1 - serr.th[i]) / (serr.t1 - serr.t0 || 1)); campoAdd(1 - f); seg1(serr.es, f); }   // as digitações ficam nas costelas; só o trecho de trás, sob a escápula, vai com ela
       else if (campo) campoAdd(1);
       else if (modo === 'rigido') seg1(sA, 1);
       else if (modo === 'cadeia') { prox(x, y, z, 1, true); converter(x, y, z); }
@@ -953,54 +1120,26 @@ function* pesosGen(d) {
           const dB = Math.hypot(x - ptB[0], y - ptB[1], z - ptB[2]), fm = 1 - suave(0.015, raioB, dB);
           if (p) cadeia(p, fm, 1, x, y, z, true); else { prox(x, y, z, 1 - fm, true); seg1(sB, fm); } fv[i] = fm;
         }
-        else { prox(x, y, z, 1, false); converter(x, y, z); }
+        else { prox(x, y, z, 1, soTronco); converter(x, y, z); }
+      }
+      if (tcCl && !dedo) {
+        let wr = 0, wu = 0, wh = 0, wf = 0; const hb = nseg + U + 1;
+        if (tc.um && tc.rm) { const n0 = nc; for (let t = 0; t < n0; t++) { const b = cb[t], pz = cp[t]; if (pz > 0 && b >= hb + tc.um.h[0] && b <= hb + tc.um.h[2]) { cp[t] = 0; cadeia(tc.rm, (b - hb - tc.um.h[0] + 1) / 4, pz, x, y, z, false); } } }   // no punho: nada de meio-termo ulna → mão (dava um laço no tendão); a mão vem do rádio
+        for (let t = 0; t < nc; t++) { const b = cb[t], pz = cp[t]; if (pz <= 0) continue; if (b === tc.r - 1) { wr += pz; wf += pz; } else if (b === tc.u - 1) wu += pz; else if (b >= hb + tc.p.h[0] && b <= hb + tc.p.h[2]) { wh += pz; wf += pz * (b - hb - tc.p.h[0] + 1) / 4; } else continue; cp[t] = 0; }
+        const tt = wr + wu + wh;
+        if (tt > 1e-6) {
+          const t = Math.min(1, Math.max(0, ((x - tc.R[0]) * tc.ax[0] + (y - tc.R[1]) * tc.ax[1] + (z - tc.R[2]) * tc.ax[2]) / tc.L)), t0 = suave(0.08, 0.95, t), rf = wf / tt;
+          const f = tcCl === 2 ? suave(0.02, 0.4, t) : tcCl === 3 ? 1 - 0.3 * (1 - t0) : t0 + (1 - t0) * 0.7 * rf;
+          cadeia(tc.p, Math.min(1, Math.max(0, f)), tt, x, y, z, false);
+        }
       }
       let tot = 0;
       for (let k = 0; k < 4; k++) { let m = -1; for (let t = 0; t < nc; t++) if (cp[t] > 0 && (m < 0 || cp[t] > cp[m])) m = t; if (m < 0) break; idx[4 * i + k] = cb[m]; wt[4 * i + k] = cp[m]; tot += cp[m]; cp[m] = -1; }
       for (let k = 0; k < 4; k++) wt[4 * i + k] /= tot || 1;
     }
     let fib = null;
-    // músculos em leque (ombro, quadril, tronco → membro): cada vértice vira um ponto de uma "fibra" que liga a origem (fixa no osso de origem)
-    // ao tendão (no osso de inserção). A GPU estica a fibra em linha reta, sem dobras nem abas.
-    const pq = parMap.get(sA + '|' + sB);
-    if (sB > 0 && sA !== sB && (modo === 'misto' || (modo === 'eixo' && pq && (pq.ombro || pq.quad))) && (info[sB].c !== '*' || /^Gluteus maximus/.test(id))) {   // glúteo máximo: fibras da pelve ao fêmur, enroladas em volta do quadril
-      let sI = sB, ptI = ptB, inv = false;
-      const nv = s => info[s].t === 'membro' ? info[s].n : -1;   // tronco/pelve conta como o osso mais proximal
-      if (modo === 'eixo' && nv(sA) > nv(sB)) { sI = sA; ptI = ptA; inv = true; }
-      const cI = info[sI].c, nI = info[sI].n;
-      livre.fill(0); info.forEach((f, s) => { if (f.t === 'tronco' || f.c === '*' || (modo === 'eixo' && f.c === cI && f.n < nI)) livre[s] = 1; });   // origem: tronco/pelve (e, no eixo, o osso de cima da cadeia)
-      const dSeg = (x, y, z, sg) => { const ix = Math.floor(x / cel), iy = Math.floor(y / cel), iz = Math.floor(z / cel); let b = 1e9;
-        for (let a = -1; a <= 1; a++) for (let bb = -1; bb <= 1; bb++) for (let c = -1; c <= 1; c++) { const arr = mapa.get(chave(ix + a, iy + bb, iz + c)); if (!arr) continue; for (const q of arr) if (ps[q] === sg) { const dx = px[q] - x, dy = py[q] - y, dz = pz[q] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < b) b = d2; } }
-        return Math.sqrt(b); };
-      const inI = new Uint8Array(n), Ii = [], Ai = [], dI = new Float32Array(n).fill(9);   // tendão: vértices encostados no osso de inserção
-      for (let i = 0; i < n; i++) { const t = (w[3 * i + ax] - lo) / (hi - lo || 1), sv = inv ? 1 - t : t; if (sv > 0.4) dI[i] = dSeg(w[3 * i], w[3 * i + 1], w[3 * i + 2], sI); }
-      for (const lim of [0.012, 0.02, 0.03]) { Ii.length = 0; for (let i = 0; i < n; i++) if (dI[i] < lim) Ii.push(i); if (Ii.length >= 8) break; }
-      for (const i of Ii) { inI[i] = 1; fixo[i] = 1; }
-      if (Ii.length >= 3 && Ii.length < n * 0.6) {
-        const amostra = (a, m) => { const st = Math.max(1, Math.floor(a.length / m)), r = []; for (let k = 0; k < a.length; k += st) r.push(a[k]); return r; };
-        for (let i = 0; i < n; i++) Ai.push(i);
-        const Si = amostra(Ii, 500), Sa = amostra(Ai, 1600), cacheO = new Map();
-        const pesoO = j => { let r = cacheO.get(j); if (r) return r; const x = w[3 * j], y = w[3 * j + 1], z = w[3 * j + 2]; nc = 0;
-          fj = 0; ff = 0; if (y >= FY[U]) { fj = U - 1; ff = 1; } else if (y > FY[0]) { while (y >= FY[fj + 1]) fj++; ff = (y - FY[fj]) / (FY[fj + 1] - FY[fj]); }
-          prox(x, y, z, 1, true); r = { i: [0, 0, 0, 0], w: [0, 0, 0, 0] }; let tot = 0;
-          for (let k = 0; k < 4; k++) { let m = -1; for (let t = 0; t < nc; t++) if (cp[t] > 0 && (m < 0 || cp[t] > cp[m])) m = t; if (m < 0) break; r.i[k] = cb[m]; r.w[k] = cp[m]; tot += cp[m]; cp[m] = -1; }
-          for (let k = 0; k < 4; k++) r.w[k] /= tot || 1; nc = 0; cacheO.set(j, r); return r; };
-        fib = { op: new Float32Array(n * 3), ip: new Float32Array(n * 3), ib: new Float32Array(n).fill(sI - 1), s: new Float32Array(n).fill(-9) };
-        for (let i = 0; i < n; i++) {
-          if (inI[i]) { idx.fill(0, 4 * i, 4 * i + 4); wt.fill(0, 4 * i, 4 * i + 4); idx[4 * i] = sI - 1; wt[4 * i] = 1; continue; }   // tendão: preso ao osso de inserção
-          const x = w[3 * i], y = w[3 * i + 1], z = w[3 * i + 2];
-          let q = Si[0], bd = 1e9; for (const j of Si) { const dx = w[3 * j] - x, dy = w[3 * j + 1] - y, dz = w[3 * j + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < bd) { bd = d2; q = j; } }
-          const qx = w[3 * q], qy = w[3 * q + 1], qz = w[3 * q + 2], ux = x - qx, uy = y - qy, uz = z - qz, Lq = Math.hypot(ux, uy, uz); if (Lq < 1e-4) continue;
-          let o = i, best = Lq;   // origem: o ponto mais distante do músculo na direção tendão → vértice
-          for (const j of Sa) { const vx = w[3 * j] - qx, vy = w[3 * j + 1] - qy, vz = w[3 * j + 2] - qz, L = Math.hypot(vx, vy, vz); if (L <= best) continue; if ((vx * ux + vy * uy + vz * uz) / (L * Lq) > 0.992) { best = L; o = j; } }
-          const ox = w[3 * o], oy = w[3 * o + 1], oz = w[3 * o + 2], cx = qx - ox, cy = qy - oy, cz = qz - oz, L2 = cx * cx + cy * cy + cz * cz;
-          const r = pesoO(o); for (let k = 0; k < 4; k++) { idx[4 * i + k] = r.i[k]; wt[4 * i + k] = r.w[k]; }
-          if (L2 < 1e-6) continue;
-          fib.s[i] = Math.max(-0.2, Math.min(1.2, ((x - ox) * cx + (y - oy) * cy + (z - oz) * cz) / L2));
-          fib.op[3 * i] = ox; fib.op[3 * i + 1] = oy; fib.op[3 * i + 2] = oz; fib.ip[3 * i] = qx; fib.ip[3 * i + 1] = qy; fib.ip[3 * i + 2] = qz;
-        }
-        // suaviza as fibras pela malha (vizinhos colados, inclusive nas costuras da textura): fibras vizinhas quase paralelas, sem faixas
-        if (ix) {
+    // suaviza as fibras pela malha (vizinhos colados, inclusive nas costuras da textura): fibras vizinhas quase paralelas, sem faixas
+    const alisarFib = () => { if (!ix || !fib) return; {
           const rep = new Int32Array(n), mp = new Map();
           for (let i = 0; i < n; i++) { const k = Math.round(w[3 * i] * 2e4) + ',' + Math.round(w[3 * i + 1] * 2e4) + ',' + Math.round(w[3 * i + 2] * 2e4); const r = mp.get(k); if (r === undefined) { mp.set(k, i); rep[i] = i; } else rep[i] = r; }
           const viz = Array.from({ length: n }, () => []);
@@ -1016,16 +1155,82 @@ function* pesosGen(d) {
           for (let i = 0; i < n; i++) { const r = rep[i]; if (r !== i && fib.s[r] > -5) { for (let a = 0; a < 3; a++) { op[3 * i + a] = op[3 * r + a]; ip[3 * i + a] = ip[3 * r + a]; } } }
           for (let i = 0; i < n; i++) { if (fib.s[i] < -5) continue; const ox = op[3 * i], oy = op[3 * i + 1], oz = op[3 * i + 2], cx = ip[3 * i] - ox, cy = ip[3 * i + 1] - oy, cz = ip[3 * i + 2] - oz, L2 = cx * cx + cy * cy + cz * cz;
             if (L2 > 1e-6) fib.s[i] = Math.max(-0.2, Math.min(1.2, ((w[3 * i] - ox) * cx + (w[3 * i + 1] - oy) * cy + (w[3 * i + 2] - oz) * cz) / L2)); }
+        } };
+    // músculos em leque (ombro, quadril, tronco → membro): cada vértice vira um ponto de uma "fibra" que liga a origem (fixa no osso de origem)
+    // ao tendão (no osso de inserção). A GPU estica a fibra em linha reta, sem dobras nem abas.
+    const pq = parMap.get(sA + '|' + sB);
+    if (bi || (sB > 0 && sA !== sB && (modo === 'misto' || (modo === 'eixo' && pq && (pq.ombro || pq.quad))) && (info[sB].c !== '*' || /^Gluteus maximus/.test(id)))) {   // glúteo máximo: fibras da pelve ao fêmur, enroladas em volta do quadril
+      let sI = sB, ptI = ptB, inv = false;
+      const nv = s => info[s].t === 'membro' ? info[s].n : -1;   // tronco/pelve conta como o osso mais proximal
+      if (modo === 'eixo' && nv(sA) > nv(sB)) { sI = sA; ptI = ptA; inv = true; }
+      if (bi) { inv = bi.o !== sA; sI = inv ? sA : sB; }
+      const cI = info[sI].c, nI = info[sI].n;
+      livre.fill(0); info.forEach((f, s) => { if (f.t === 'tronco' || f.c === '*' || (modo === 'eixo' && f.c === cI && f.n < nI)) livre[s] = 1; });   // origem: tronco/pelve (e, no eixo, o osso de cima da cadeia)
+      const dSeg = (x, y, z, sg) => { const ix = Math.floor(x / cel), iy = Math.floor(y / cel), iz = Math.floor(z / cel); let b = 1e9;
+        for (let a = -1; a <= 1; a++) for (let bb = -1; bb <= 1; bb++) for (let c = -1; c <= 1; c++) { const arr = mapa.get(chave(ix + a, iy + bb, iz + c)); if (!arr) continue; for (const q of arr) if (ps[q] === sg) { const dx = px[q] - x, dy = py[q] - y, dz = pz[q] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < b) b = d2; } }
+        return Math.sqrt(b); };
+      const inI = new Uint8Array(n), Ii = [], Ai = [], dI = new Float32Array(n).fill(9);   // tendão: vértices encostados no osso de inserção
+      for (let i = 0; i < n; i++) { const t = (w[3 * i + ax] - lo) / (hi - lo || 1), sv = inv ? 1 - t : t; if (bi) { if (sv > 0.5) dI[i] = 0; } else if (sv > 0.4) dI[i] = dSeg(w[3 * i], w[3 * i + 1], w[3 * i + 2], sI); }   // duas articulações: a metade de baixo faz o papel do tendão (segue os ossos seguintes)
+      for (const lim of [0.012, 0.02, 0.03]) { Ii.length = 0; for (let i = 0; i < n; i++) if (dI[i] < lim) Ii.push(i); if (Ii.length >= 8) break; }
+      if (/^Ascending part of trapezius/.test(id) && Ii.length > 8) {   // trapézio inferior: desliza sobre a borda medial da escápula e só se prende na raiz da espinha (a ponta mais lateral)
+        let x1 = 0; for (const i of Ii) x1 = Math.max(x1, Math.abs(w[3 * i])); const K = Ii.filter(i => Math.abs(w[3 * i]) >= x1 - 0.03); if (K.length >= 8) { Ii.length = 0; Ii.push(...K); } }
+      for (const i of Ii) { inI[i] = 1; fixo[i] = 1; }
+      if (Ii.length >= 3 && Ii.length < n * (bi ? 0.9 : 0.6)) {
+        const amostra = (a, m) => { const st = Math.max(1, Math.floor(a.length / m)), r = []; for (let k = 0; k < a.length; k += st) r.push(a[k]); return r; };
+        for (let i = 0; i < n; i++) Ai.push(i);
+        const Si = amostra(Ii, 500), Sa = amostra(Ai, 1600), cacheO = new Map();
+        const pesoO = j => { let r = cacheO.get(j); if (r) return r; const x = w[3 * j], y = w[3 * j + 1], z = w[3 * j + 2]; nc = 0;
+          fj = 0; ff = 0; if (y >= FY[U]) { fj = U - 1; ff = 1; } else if (y > FY[0]) { while (y >= FY[fj + 1]) fj++; ff = (y - FY[fj]) / (FY[fj + 1] - FY[fj]); }
+          if (bi) seg1(bi.o, 1); else if (modo === 'eixo') seg1(sI === sA ? sB : sA, 1); else prox(x, y, z, 1, true);   // eixo (escápula → úmero, pelve → fêmur): a origem é o próprio osso de origem
+          r = { i: [0, 0, 0, 0], w: [0, 0, 0, 0] }; let tot = 0;
+          for (let k = 0; k < 4; k++) { let m = -1; for (let t = 0; t < nc; t++) if (cp[t] > 0 && (m < 0 || cp[t] > cp[m])) m = t; if (m < 0) break; r.i[k] = cb[m]; r.w[k] = cp[m]; tot += cp[m]; cp[m] = -1; }
+          for (let k = 0; k < 4; k++) r.w[k] /= tot || 1; nc = 0; cacheO.set(j, r); return r; };
+        fib = { op: new Float32Array(n * 3), ip: new Float32Array(n * 3), ib: new Float32Array(n * 4), iw: new Float32Array(n * 4), s: new Float32Array(n).fill(-9) };
+        for (let i = 0; i < n; i++) { fib.ib[4 * i] = sI - 1; fib.iw[4 * i] = 1; }   // referencial da inserção: um osso, ou a mistura de ossos do ponto de chegada
+        if (ix) {
+          // Cada fibra é traçada pela superfície do músculo: do tendão (inserção) para longe, até a ponta onde o músculo acaba (origem).
+          // A posição na fibra (0 na origem, 1 no tendão) vem da distância pela superfície, que é contínua: vizinhos têm fibras vizinhas.
+          const G = grafo(n, w, ix), rep = G.rep, ini = G.ini, viz = G.viz, gd = geod(G, w, n, Ii), d = gd.d, src = gd.src, ord = [];
+          for (let i = 0; i < n; i++) { if (rep[i] !== i) continue; ord.push(i);
+            if (d[i] > 1e8) { let q = Si[0], bd = 1e9; const x = w[3 * i], y = w[3 * i + 1], z = w[3 * i + 2]; for (const j of Si) { const dx = w[3 * j] - x, dy = w[3 * j + 1] - y, dz = w[3 * j + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < bd) { bd = d2; q = j; } } d[i] = Math.sqrt(bd); src[i] = rep[q]; } }   // pedaço solto, sem tendão: linha reta
+          ord.sort((p, q) => d[q] - d[p]); const fim = new Int32Array(n);
+          for (const v of ord) { let b = -1, br = 0.6; for (let q = ini[v]; q < ini[v + 1]; q++) { const u = viz[q]; if (d[u] <= d[v]) continue; const r = (d[u] - d[v]) / (Math.hypot(w[3 * u] - w[3 * v], w[3 * u + 1] - w[3 * v + 1], w[3 * u + 2] - w[3 * v + 2]) || 1e-9); if (r > br) { br = r; b = u; } } fim[v] = b < 0 ? v : fim[b]; }
+          for (let it = 0; it < 3; it++) for (const v of ord) { let b = v; for (let q = ini[v]; q < ini[v + 1]; q++) { const u = viz[q]; if (d[fim[u]] > d[fim[b]]) b = u; } if (d[fim[v]] < 0.75 * d[fim[b]]) fim[v] = fim[b]; }   // fibra que parou cedo demais segue a vizinha
+          const Dm = new Float32Array(n);
+          for (const v of ord) { const e = fim[v], q = src[v]; Dm[v] = d[e]; if (inI[v] || Dm[v] < 1e-4) continue; fib.s[v] = 0; fib.op[3 * v] = w[3 * e]; fib.op[3 * v + 1] = w[3 * e + 1]; fib.op[3 * v + 2] = w[3 * e + 2]; fib.ip[3 * v] = w[3 * q]; fib.ip[3 * v + 1] = w[3 * q + 1]; fib.ip[3 * v + 2] = w[3 * q + 2]; }
+          { const op = fib.op, ip = fib.ip, tO = new Float32Array(n * 3), tI = new Float32Array(n * 3), tD = new Float32Array(n);   // alisa origem, inserção e comprimento da fibra entre vizinhos
+            for (let it = 0; it < 24; it++) { tO.set(op); tI.set(ip); tD.set(Dm);
+              for (const v of ord) { if (fib.s[v] < -5) continue; let c = 1, ox = op[3 * v], oy = op[3 * v + 1], oz = op[3 * v + 2], qx = ip[3 * v], qy = ip[3 * v + 1], qz = ip[3 * v + 2], dm = Dm[v];
+                for (let q = ini[v]; q < ini[v + 1]; q++) { const j = viz[q]; if (fib.s[j] < -5) continue; ox += op[3 * j]; oy += op[3 * j + 1]; oz += op[3 * j + 2]; qx += ip[3 * j]; qy += ip[3 * j + 1]; qz += ip[3 * j + 2]; dm += Dm[j]; c++; }
+                tO[3 * v] = ox / c; tO[3 * v + 1] = oy / c; tO[3 * v + 2] = oz / c; tI[3 * v] = qx / c; tI[3 * v + 1] = qy / c; tI[3 * v + 2] = qz / c; tD[v] = dm / c; }
+              op.set(tO); ip.set(tI); Dm.set(tD); } }
+          for (let i = 0; i < n; i++) {
+            const v = rep[i];
+            if (inI[i] || inI[v]) { if (!bi) { idx.fill(0, 4 * i, 4 * i + 4); wt.fill(0, 4 * i, 4 * i + 4); idx[4 * i] = sI - 1; wt[4 * i] = 1; } fib.s[i] = -9; continue; }   // tendão: preso ao osso de inserção (duas articulações: continua com os ossos da cadeia)
+            if (fib.s[v] < -5) { fib.s[i] = -9; continue; }
+            if (bi) { const q = src[v]; for (let k = 0; k < 4; k++) { fib.ib[4 * i + k] = idx[4 * q + k]; fib.iw[4 * i + k] = wt[4 * q + k]; } }
+            const r = pesoO(fim[v]); for (let k = 0; k < 4; k++) { idx[4 * i + k] = r.i[k]; wt[4 * i + k] = r.w[k]; }
+            for (let a = 0; a < 3; a++) { fib.op[3 * i + a] = fib.op[3 * v + a]; fib.ip[3 * i + a] = fib.ip[3 * v + a]; }
+            if (i !== v) fib.s[i] = 0;
+          }
+          for (let i = 0; i < n; i++) if (fib.s[i] > -5) { const v = rep[i]; fib.s[i] = Math.max(0, Math.min(1, 1 - d[v] / Math.max(Dm[v], 1e-4))); }
+        } else {
+          for (let i = 0; i < n; i++) {
+            if (inI[i]) { idx.fill(0, 4 * i, 4 * i + 4); wt.fill(0, 4 * i, 4 * i + 4); idx[4 * i] = sI - 1; wt[4 * i] = 1; continue; }   // tendão: preso ao osso de inserção
+            const x = w[3 * i], y = w[3 * i + 1], z = w[3 * i + 2];
+            let q = Si[0], bd = 1e9; for (const j of Si) { const dx = w[3 * j] - x, dy = w[3 * j + 1] - y, dz = w[3 * j + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < bd) { bd = d2; q = j; } }
+            const qx = w[3 * q], qy = w[3 * q + 1], qz = w[3 * q + 2], ux = x - qx, uy = y - qy, uz = z - qz, Lq = Math.hypot(ux, uy, uz); if (Lq < 1e-4) continue;
+            let o = i, best = Lq;   // origem: o ponto mais distante do músculo na direção tendão → vértice
+            for (const j of Sa) { const vx = w[3 * j] - qx, vy = w[3 * j + 1] - qy, vz = w[3 * j + 2] - qz, L = Math.hypot(vx, vy, vz); if (L <= best) continue; if ((vx * ux + vy * uy + vz * uz) / (L * Lq) > 0.992) { best = L; o = j; } }
+            const ox = w[3 * o], oy = w[3 * o + 1], oz = w[3 * o + 2], cx = qx - ox, cy = qy - oy, cz = qz - oz, L2 = cx * cx + cy * cy + cz * cz;
+            const r = pesoO(o); for (let k = 0; k < 4; k++) { idx[4 * i + k] = r.i[k]; wt[4 * i + k] = r.w[k]; }
+            if (L2 < 1e-6) continue;
+            fib.s[i] = Math.max(-0.2, Math.min(1.2, ((x - ox) * cx + (y - oy) * cy + (z - oz) * cz) / L2));
+            fib.op[3 * i] = ox; fib.op[3 * i + 1] = oy; fib.op[3 * i + 2] = oz; fib.ip[3 * i] = qx; fib.ip[3 * i + 1] = qy; fib.ip[3 * i + 2] = qz;
+          }
+          alisarFib();
         }
         modo += '+leque';
-        if (pq && /deltoid|spinatus|Teres minor|Subscapularis|Gluteus maximus/i.test(id)) {
-          // capa da cabeça do úmero: em vez de esticar em linha reta, gira em volta do centro da cabeça (ossos intermediários), fração pela fibra
-          for (let i = 0; i < n; i++) { if (inI[i]) continue; const f = suave(0.0, 0.85, Math.max(0, fib.s[i])); nc = 0; cadeia(pq, pq.a === sI ? 1 - f : f, 1, w[3 * i], w[3 * i + 1], w[3 * i + 2], false);
-            let tot = 0; idx.fill(0, 4 * i, 4 * i + 4); wt.fill(0, 4 * i, 4 * i + 4);
-            for (let k = 0; k < 4; k++) { let m = -1; for (let t = 0; t < nc; t++) if (cp[t] > 0 && (m < 0 || cp[t] > cp[m])) m = t; if (m < 0) break; idx[4 * i + k] = cb[m]; wt[4 * i + k] = cp[m]; tot += cp[m]; cp[m] = -1; }
-            for (let k = 0; k < 4; k++) wt[4 * i + k] /= tot || 1; nc = 0; }
-          fib = null; modo += '+capa';
-        }
       }
     }
     if (!fib && (modo === 'eixo' || modo === 'misto') && sB > 0) {
@@ -1033,7 +1238,7 @@ function* pesosGen(d) {
       if (O.length >= 3 && Ip.length >= 3) {
         const amostra = a => { const st = Math.max(1, Math.floor(a.length / 450)), r = []; for (let k = 0; k < a.length; k += st) r.push(a[k]); return r; };
         const So = amostra(O), Si = amostra(Ip), perto = (S, x, y, z) => { let b = S[0], bd = 1e9; for (const j of S) { const dx = w[3 * j] - x, dy = w[3 * j + 1] - y, dz = w[3 * j + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < bd) { bd = d2; b = j; } } return b; };
-        fib = { op: new Float32Array(n * 3), ip: new Float32Array(n * 3), ib: new Float32Array(n).fill(sB - 1), s: new Float32Array(n).fill(-9) };
+        fib = { op: new Float32Array(n * 3), ip: new Float32Array(n * 3), ib: new Float32Array(n * 4), iw: new Float32Array(n * 4), s: new Float32Array(n).fill(-9) }; for (let i = 0; i < n; i++) { fib.ib[4 * i] = sB - 1; fib.iw[4 * i] = 1; }
         for (let i = 0; i < n; i++) {
           const f = fv[i]; if (f <= 0.03 || f >= 0.97 || f < 0) continue;
           const x = w[3 * i], y = w[3 * i + 1], z = w[3 * i + 2], o = perto(So, x, y, z), q = perto(Si, x, y, z);
@@ -1045,6 +1250,7 @@ function* pesosGen(d) {
         }
       }
     }
+    if (serr) modo = 'serratil';
     if (!campo && !fib && ix && modo !== 'rigido') suavizar(n, w, ix, idx, wt, fixo);   // (os leques já têm as fibras suavizadas)
     yield { id, idx, wt, fib, prog: (mi + 1) / malhas.length, diag: modo + ' ' + (['campo', ...segs][sA] || sA) + '>' + (['campo', ...segs][sB] || sB) };
   }
@@ -1116,7 +1322,7 @@ const POSE = (() => {
       S.sc[l] = ponta(cla, 0, -lat, 0.01); S.ac[l] = ponta(cla, 0, lat, 0.01);
       { // rotação para cima no plano da escápula (o plano fica ~35° à frente do plano frontal): o ângulo inferior contorna o tórax em vez de sair dele
         const inf = ponta(esc, 1, -1, 0.006), [, eyT] = faixa(esc, 1), raiz = ponta(esc, 0, -lat, 0.006, (x, y) => y > (inf.y + eyT) / 2);
-        const n = raiz.clone().sub(inf).cross(S.ac[l].clone().sub(inf)).normalize(), piv = raiz.clone().lerp(S.ac[l], 0.42);
+        const n = raiz.clone().sub(inf).cross(S.ac[l].clone().sub(inf)).normalize(), piv = raiz.clone().lerp(S.ac[l], 0.2);   // centro do giro perto da raiz da espinha: a borda medial quase não se afasta da coluna
         const t = inf.clone().sub(piv).applyAxisAngle(n, 0.1).add(piv); if ((t.x - inf.x) * lat < 0) n.negate();
         S.eUR = S.eUR || {}; S.pUR = S.pUR || {}; S.eUR[l] = n; S.pUR[l] = piv; S.raizE = S.raizE || {}; S.raizE[l] = raiz;
         let tx = 0; for (const nn of Object.keys(MESH)) if (/rib/i.test(E[nn].b) && E[nn].c === 'ossos') { const ww = W(nn); for (let i = 0; i < ww.length; i += 3) if (Math.abs(ww[i + 1] - inf.y - 0.04) < 0.05 && ww[i] * lat > 0) tx = Math.max(tx, Math.abs(ww[i])); }
@@ -1195,13 +1401,13 @@ const POSE = (() => {
     if (S.pele) return S.pele;
     preparar();
     const nomes = [...S.campo, ...Object.keys(MESH).filter(n => MESH[n].userData.camada === 'musculos')], campo = new Set(S.campo);
-    const dados = () => ({ ...S.grade, yMao: Math.max(S.Wr.d.y, S.Wr.e.y) - 0.035, segs: S.SEGN, pares: S.pares.map(p => ({ a: p.a, b: p.b, h: p.h, P: p.P.toArray(), D: p.D.toArray() })), nseg: S.SEGN.length, FY: S.FY, malhas: nomes.map(n => ({ id: n, w: mundo(MESH[n]), campo: campo.has(n), ix: MESH[n].geometry.index ? Uint32Array.from(MESH[n].geometry.index.array) : null })) });
+    const dados = () => ({ ...S.grade, yMao: Math.max(S.Wr.d.y, S.Wr.e.y) - 0.035, segs: S.SEGN, pares: S.pares.map(p => ({ a: p.a, b: p.b, h: p.h, P: p.P.toArray(), D: p.D.toArray() })), nseg: S.SEGN.length, FY: S.FY, torc: { d: S.Rh.d && S.Uh.d ? [S.Rh.d.toArray(), S.Uh.d.toArray()] : null, e: S.Rh.e && S.Uh.e ? [S.Rh.e.toArray(), S.Uh.e.toArray()] : null }, malhas: nomes.map(n => ({ id: n, w: mundo(MESH[n]), campo: campo.has(n), ix: MESH[n].geometry.index ? Uint32Array.from(MESH[n].geometry.index.array) : null })) });
     S.pele = new Promise(ok => {
       const receber = r => { S.pesos.set(r.id, r); (S.diag = S.diag || {})[r.id] = r.diag; S.prog = r.prog; if (S.onProg) S.onProg(r.prog); };
       const fim = () => { S.peleOk = true; S.onProg = null; ok(); };
       const naPagina = () => { S.pesos.clear(); const it = pesosGen(dados()); const passo = () => { const t0 = performance.now(); let r = it.next(); while (!r.done) { receber(r.value); if (performance.now() - t0 > 14) return setTimeout(passo, 0); r = it.next(); } fim(); }; passo(); };
       let wk = null;
-      try { wk = new Worker(URL.createObjectURL(new Blob([`const pesosGen = ${pesosGen.toString()};\nonmessage = e => { for (const r of pesosGen(e.data)) postMessage(r, [r.idx.buffer, r.wt.buffer, ...(r.fib ? [r.fib.op.buffer, r.fib.ip.buffer, r.fib.ib.buffer, r.fib.s.buffer] : [])]); postMessage({ fim: true }); };`], { type: 'text/javascript' }))); } catch (e) { wk = null; }
+      try { wk = new Worker(URL.createObjectURL(new Blob([`const pesosGen = ${pesosGen.toString()};\nonmessage = e => { for (const r of pesosGen(e.data)) postMessage(r, [r.idx.buffer, r.wt.buffer, ...(r.fib ? [r.fib.op.buffer, r.fib.ip.buffer, r.fib.ib.buffer, r.fib.iw.buffer, r.fib.s.buffer] : [])]); postMessage({ fim: true }); };`], { type: 'text/javascript' }))); } catch (e) { wk = null; }
       if (!wk) return naPagina();
       wk.onmessage = e => { if (e.data.fim) { wk.terminate(); fim(); } else receber(e.data); };
       wk.onerror = () => { wk.terminate(); naPagina(); };
@@ -1211,37 +1417,115 @@ const POSE = (() => {
   }
   // Deformador de fibras: cada ponto da faixa de transição fica numa reta entre a origem (que segue os ossos da origem) e a inserção
   // (que segue o osso da inserção). A reta gira e estica com o movimento; o músculo afina quando alonga e engrossa quando encurta.
-  function materialFibra(om, lim) {
-    const mat = om.clone(); mat.color = om.color; mat.emissive = om.emissive; const uLim = { value: new THREE.Vector4(...lim) };
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uFibW = uLim;
+  const TX = { v: { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 1, 1)) }, y: { value: new THREE.Vector4(0, 1, 0, 2) }, m: { value: new THREE.Matrix4() }, mi: { value: new THREE.Matrix4() }, ok: false, j: 0 };   // y: altura inicial, 1/passo, ligado, expoente da superelipse
+  function torax() {
+    if (TX.ok) return; TX.ok = true; const N = 16, pts = []; let y0 = 1e9, y1 = -1e9;
+    for (const n in MESH) { const m = MESH[n]; if (m.userData.camada !== 'ossos' || !/\brib\b|sternum/i.test(((E[n] && E[n].b) || '') + ' ' + n)) continue; const w = mundo(m); pts.push(w); for (let i = 1; i < w.length; i += 3) { if (w[i] < y0) y0 = w[i]; if (w[i] > y1) y1 = w[i]; } }
+    if (!pts.length) return; const dy = (y1 - y0) / (N - 1), z0 = new Float32Array(N).fill(1e9), z1 = new Float32Array(N).fill(-1e9), xm = new Float32Array(N);
+    for (const w of pts) for (let i = 0; i < w.length; i += 3) { const j = Math.round((w[i + 1] - y0) / dy); for (let q = Math.max(0, j - 1); q <= Math.min(N - 1, j + 1); q++) { if (w[i + 2] < z0[q]) z0[q] = w[i + 2]; if (w[i + 2] > z1[q]) z1[q] = w[i + 2]; const ax = Math.abs(w[i]); if (ax > xm[q]) xm[q] = ax; } }
+    for (let j = 0; j < N; j++) TX.v.value[j].set((z0[j] + z1[j]) / 2, Math.max(0.03, xm[j]), Math.max(0.03, (z1[j] - z0[j]) / 2));
+    // o gradil costal é mais "quadrado" que uma elipse: escolhe o expoente da superelipse que melhor encosta no contorno de fora das costelas
+    const env = []; for (let j = 2; j < N - 2; j++) { const e = TX.v.value[j], best = new Float32Array(48), bx = new Float32Array(48), bz = new Float32Array(48);
+      for (const w of pts) for (let i = 0; i < w.length; i += 3) { if (Math.abs((w[i + 1] - y0) / dy - j) > 0.5) continue; const ux = Math.abs(w[i]) / e.y, uz = (w[i + 2] - e.x) / e.z, q = Math.hypot(ux, uz), b = Math.min(47, Math.floor((Math.atan2(uz, ux) / Math.PI + 0.5) * 48)); if (q > best[b]) { best[b] = q; bx[b] = ux; bz[b] = Math.abs(uz); } }
+      for (let b = 0; b < 48; b++) if (best[b] > 0.8) env.push([bx[b], bz[b]]); }
+    let pe = 2, err = 1e9; for (let p = 2; p <= 4.01; p += 0.25) { let e2 = 0; for (const [ux, uz] of env) e2 += ((ux ** p + uz ** p) ** (1 / p) - 1) ** 2; if (e2 < err) { err = e2; pe = p; } }
+    TX.y.value.set(y0, 1 / dy, 0, pe); TX.pe = pe; const ym = (y0 + y1) / 2; TX.j = S.FY.reduce((b, y, j) => Math.abs(y - ym) < Math.abs(S.FY[b] - ym) ? j : b, 0);
+  }
+  window.__dbgCT = () => CT; const PV = { m: { value: new THREE.Matrix4() }, mi: { value: new THREE.Matrix4() } };   // referencial da pelve (para a esfera do quadril)
+    const ES = { d: { m: { value: new THREE.Matrix4() }, mi: { value: new THREE.Matrix4() } }, e: { m: { value: new THREE.Matrix4() }, mi: { value: new THREE.Matrix4() } } };   // referencial de cada escápula
+  // parte de baixo da escápula como uma cápsula (do ângulo inferior até o meio do osso): o grande dorsal passa por cima dela em vez de atravessá-la quando o braço sobe
+  function capsEsc(l) {
+    const inf = S.inf[l], c = S.Cs[l], A = inf.clone().lerp(c, 0.06), B = inf.clone().lerp(c, 0.75), n = S.raizE[l].clone().sub(inf).cross(S.ac[l].clone().sub(inf)).normalize(); if (n.z > 0) n.negate();
+    return { l, a: new THREE.Vector4(A.x, A.y, A.z, 0.016), b: new THREE.Vector4(B.x, B.y, B.z, 0.032), n };
+  }
+  // contato entre segmentos (joelho e cotovelo muito dobrados): a panturrilha e a parte de trás da coxa (ou o antebraço e o braço) se encostam e se achatam
+  // uma contra a outra num plano que divide o ângulo ao meio, em vez de uma atravessar a outra. p: centro da articulação; n: normal do plano; b: direção da dobra
+  const CT = {}; for (const k of ['joed', 'joee', 'cotd', 'cote']) CT[k] = { p: { value: new THREE.Vector3() }, n: { value: new THREE.Vector3(0, 1, 0) }, b: { value: new THREE.Vector3(0, 0, -1) }, k: { value: new THREE.Vector4(0.001, /^cot/.test(k) ? 0.05 : 0.03, /^cot/.test(k) ? 0.09 : 0.065, 0) } };   // no cotovelo o contato começa mais longe da dobra: os flexores do antebraço nascem no epicôndilo, bem ali
+  function contatoDe(n, pos) {   // de que lado de qual articulação o músculo fica (pelo centro dele em repouso)
+    const e = E[n]; if (!e || MESH[n].userData.camada !== 'musculos' || !S.K) return null; const l = e.l === 'direito' ? 'd' : e.l === 'esquerdo' ? 'e' : null; if (!l) return null;
+    let cx = 0, cy = 0, cz = 0; const nv = pos.length / 3; for (let i = 0; i < pos.length; i += 3) { cx += pos[i]; cy += pos[i + 1]; cz += pos[i + 2]; } cx /= nv; cy /= nv; cz /= nv;
+    const K = S.K[l], H = S.H[l], A = S.A[l];
+    if (K && cy < H.y - 0.03 && cy > A.y && Math.abs(cx - K.x) < 0.14 && Math.abs(cy - K.y) > 0.035) return { u: CT['joe' + l], sg: cy > K.y ? 1 : -1 };
+    const C = S.Rh && S.Rh[l], Sh = S.Hh && S.Hh[l], Wr = S.Wr && S.Wr[l];
+    if (C && Sh && Wr && cy < Sh.y - 0.04 && cy > Wr.y && Math.hypot(cx - C.x, cz - C.z) < 0.11 && Math.abs(cy - C.y) > 0.03) return { u: CT['cot' + l], sg: cy > C.y ? 1 : -1 };
+    return null;
+  }
+  function materialFibra(om, lim, torx, esf, fd, fg, cap, ct, zb) {
+    const mat = om.clone(); mat.color = om.color; mat.emissive = om.emissive; const uLim = { value: new THREE.Vector4(...lim) }, uFibD = { value: new THREE.Vector2(...(fd || [0.04, 0.10])) }, uFibG = { value: new THREE.Vector2(...(fg || [0, 1])) }; mat.userData.uLim = uLim; mat.userData.uFibD = uFibD; mat.userData.uFibG = uFibG; mat.userData.cap = cap || null; mat.userData.ct = ct || null; torax(); mat.userData.fibLim = lim; mat.userData.torx = !!torx; mat.userData.esf = esf || null;
+    const vert = sh => {   // a deformação (vértices): usada pelo material e pela sombra projetada
+      sh.uniforms.uFibW = uLim; sh.uniforms.uFibD = uFibD; sh.uniforms.uFibG = uFibG; sh.uniforms.uTx = TX.v; sh.uniforms.uTxY = TX.y; sh.uniforms.uTxM = TX.m; sh.uniforms.uTxMi = TX.mi; sh.uniforms.uTxK = { value: torx ? (cap ? 2 : 1) : 0 }; sh.uniforms.uZb = { value: new THREE.Vector3(...(zb && !/[?&]zb=0/.test(location.search) ? zb : [0, 0, 1])) };   // 2: grande dorsal, que guarda mais da distância que tinha das costelas (as pontas das costelas não aparecem através dele)
+      sh.uniforms.uEsf = { value: new THREE.Vector4(esf ? esf.x : 0, esf ? esf.y : 0, esf ? esf.z : 0, esf ? 1 : 0) }; sh.uniforms.uPvM = PV.m; sh.uniforms.uPvMi = PV.mi; sh.uniforms.uEsA = { value: cap ? cap.a : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsB = { value: cap ? cap.b : new THREE.Vector4(0, 0, 0, 0) }; sh.uniforms.uEsN = { value: cap ? cap.n : new THREE.Vector3() }; { const u = ct ? ct.u : CT.joed; sh.uniforms.uCtP = u.p; sh.uniforms.uCtN = u.n; sh.uniforms.uCtB = u.b; sh.uniforms.uCtK = u.k; sh.uniforms.uCtS = { value: ct ? ct.sg : 0 }; } sh.uniforms.uDf = FORMAS.u; sh.uniforms.uEsM = ES[cap ? cap.l : 'd'].m; sh.uniforms.uEsMi = ES[cap ? cap.l : 'd'].mi;
       sh.vertexShader = sh.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>
-attribute vec3 aOP; attribute vec3 aIP; attribute float aIB; attribute float aS; uniform vec4 uFibW;
+attribute vec3 aOP; attribute vec3 aIP; attribute vec4 aIB; attribute vec4 aIW; attribute float aS; attribute vec3 dfA, dfB, dnA, dnB; uniform vec3 uZb; uniform vec4 uFibW; uniform vec2 uFibD, uFibG, uDf; uniform vec3 uTx[16]; uniform vec4 uTxY; uniform float uTxK; uniform mat4 uTxM, uTxMi, uPvM, uPvMi, uEsM, uEsMi; uniform vec4 uEsf, uEsA, uEsB; uniform vec3 uEsN, uCtP, uCtN, uCtB; uniform vec4 uCtK; uniform float uCtS;
+vec3 txE(float y) { float t = clamp((y - uTxY.x) * uTxY.y, 0.0, 14.999); int j = int(floor(t)); return mix(uTx[j], uTx[j + 1], t - float(j)); }
+float txQ(vec3 p) { vec3 e = txE(p.y); vec2 d = abs(vec2(p.x / e.y, (p.z - e.x) / e.z)) + 1e-5; return pow(pow(d.x, uTxY.w) + pow(d.y, uTxY.w), 1.0 / uTxY.w); }
 vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) * sn + ax * dot(ax, v) * (1.0 - cs); }`)
         .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
   vec3 fibPos = vec3(0.0); bool fib = aS > -5.0;
   if (fib) {
     vec4 o4 = vec4(aOP, 1.0);
-    mat4 MoB = boneMatX * skinWeight.x + boneMatY * skinWeight.y + boneMatZ * skinWeight.z + boneMatW * skinWeight.w, MiB = getBoneMatrix(aIB);
+    mat4 MoB = boneMatX * skinWeight.x + boneMatY * skinWeight.y + boneMatZ * skinWeight.z + boneMatW * skinWeight.w, MiB = getBoneMatrix(aIB.x) * aIW.x + getBoneMatrix(aIB.y) * aIW.y + getBoneMatrix(aIB.z) * aIW.z + getBoneMatrix(aIB.w) * aIW.w;
     vec3 Op = (MoB * o4).xyz;
     vec3 Ipt = (MiB * vec4(aIP, 1.0)).xyz;
     vec3 c0 = aIP - aOP, c1 = Ipt - Op; float L0 = max(length(c0), 1e-5), L1 = max(length(c1), 1e-5);
-    vec3 u0 = c0 / L0, u1 = c1 / L1, ax = cross(u0, u1); float sn = length(ax), cs = dot(u0, u1);
+    mat3 Ro = mat3(MoB);   // a fibra parte do referencial do osso de origem: se o membro inteiro gira, ela gira junto por inteiro
+    vec3 c0r = Ro * c0; vec3 u0 = c0r / max(length(c0r), 1e-5), u1 = c1 / L1, ax = cross(u0, u1); float sn = length(ax), cs = dot(u0, u1);
     ax = sn > 1e-6 ? ax / sn : vec3(1.0, 0.0, 0.0);
     float th = atan(sn, cs) * clamp(aS, 0.0, 1.0); sn = sin(th); cs = cos(th);   // perto da origem quase não gira; perto do tendão gira tudo
-    vec3 d = position - (aOP + aS * c0);
-    fibPos = Op + aS * c1 + fibRot(d, ax, sn, cs) * mix(1.0, clamp(sqrt(L0 / L1), 0.8, 1.35), clamp(aS, 0.0, 1.0));
-    objectNormal = fibRot(normal, ax, sn, cs);
+    vec3 d = Ro * (position - (aOP + aS * c0));
+    // o esticamento é repartido ao longo da fibra: nas pontas (presas ao osso) o comprimento quase não muda; o ventre absorve a diferença, sem degraus
+    float sC = clamp(aS, 0.0, 1.0), gA = max(uFibG.x, 1e-4), gB = min(uFibG.y, 0.9999), gG = sC < gA ? sC * sC / (2.0 * gA) : sC < gB ? sC - 0.5 * gA : sC - 0.5 * gA - (sC - gB) * (sC - gB) / (2.0 * (1.0 - gB));
+    float lam = L1 / max(length(c0r), 1e-5), sF = aS + (sC + (lam - 1.0) * gG * 2.0 / (1.0 + gB - gA)) / lam - sC;
+    fibPos = Op + sF * c1 + fibRot(d, ax, sn, cs) * mix(1.0, clamp(sqrt(L0 / L1), 0.8, 1.35), sC);
+    objectNormal = fibRot(normalize(Ro * normal), ax, sn, cs);
     // nas pontas, a fibra entrega o controle ao osso: perto do tendão o músculo gira junto com o osso de inserção, perto da origem com o de origem
-    float wi = smoothstep(uFibW.z, uFibW.w, aS), wo = 1.0 - smoothstep(uFibW.x, uFibW.y, aS);
+    float wi = smoothstep(uFibW.z, uFibW.w, aS) * (1.0 - smoothstep(uFibD.x, uFibD.y, length(position - aIP))), wo = 1.0 - smoothstep(uFibW.x, uFibW.y, aS);   // só os últimos centímetros antes do tendão giram rígidos com o osso (num músculo longo, o resto segue a fibra)
     fibPos = mix(fibPos, (MoB * vec4(position, 1.0)).xyz, wo); objectNormal = normalize(mix(objectNormal, mat3(MoB) * normal, wo));
     fibPos = mix(fibPos, (MiB * vec4(position, 1.0)).xyz, wi); objectNormal = normalize(mix(objectNormal, mat3(MiB) * normal, wi));
-  }`)
+    // caixa torácica: o músculo esticado contorna as costelas em vez de atravessá-las (medido no referencial do tórax, que pode estar inclinado)
+    if (uTxK * uTxY.z > 0.5) {
+      vec3 pl = (uTxMi * vec4(fibPos, 1.0)).xyz;
+      float tt = (pl.y - uTxY.x) * uTxY.y, some = smoothstep(-1.5, 0.0, tt) * (1.0 - smoothstep(13.5, 15.5, tt)) * (1.0 - wi);
+      float q0 = txQ(position), qm = min(q0, 1.04 + (uTxK > 1.5 ? 0.85 : 0.3) * clamp(q0 - 1.04, 0.0, 0.25)), q1 = max(txQ(pl), 0.2);
+      if (q1 < qm && some > 0.0) { vec3 e = txE(pl.y); float kk = mix(1.0, qm / q1, some); pl.x *= kk; pl.z = e.x + (pl.z - e.x) * kk; fibPos = (uTxM * vec4(pl, 1.0)).xyz; }
+    }
+    // escápula: o músculo que passa por trás dela (grande dorsal) fica por cima do osso, à distância que tinha dele (ou encostado), em vez de cortar caminho por dentro
+    if (uEsA.w > 0.0) {
+      vec3 ab = uEsB.xyz - uEsA.xyz; float il = 1.0 / dot(ab, ab), t0 = clamp(dot(position - uEsA.xyz, ab) * il, 0.0, 1.0), d0 = length(position - (uEsA.xyz + ab * t0));
+      vec3 pl = (uEsMi * vec4(fibPos, 1.0)).xyz; float t1 = clamp(dot(pl - uEsA.xyz, ab) * il, 0.0, 1.0);
+      vec3 c1e = uEsA.xyz + ab * t1, r1v = pl - c1e; float R1 = mix(uEsA.w, uEsB.w, t1), d1 = max(length(r1v), 1e-4), alvo = min(d0, R1 + 0.3 * clamp(d0 - R1, 0.0, 0.02));
+      if (d1 < alvo) { vec3 dir = normalize(r1v / d1 + uEsN * (1.0 - d1 / alvo) * 1.5); pl = mix(pl, c1e + dir * alvo, 1.0 - wi); fibPos = (uEsM * vec4(pl, 1.0)).xyz; }
+    }
+    // quadril: o glúteo esticado contorna a articulação (fica à distância que tinha do centro do quadril) em vez de cortar caminho por dentro dela
+    if (uEsf.w > 0.5) {
+      vec3 pl = (uPvMi * vec4(fibPos, 1.0)).xyz - uEsf.xyz; float r1 = max(length(pl), 1e-4), r0 = length(position - uEsf.xyz) * 0.92 * mix(1.0, 0.6, clamp(-pl.y / r1, 0.0, 1.0));   // por baixo do quadril a camada é mais fina que atrás
+      if (r1 < r0) { pl *= mix(1.0, r0 / r1, 1.0 - wi); fibPos = (uPvM * vec4(pl + uEsf.xyz, 1.0)).xyz; }
+    }
+  }
+  if (uDf.y > 0.0 && dot(dnA, dnA) + dot(dnB, dnB) > 0.0) objectNormal = normalize(mix(dnA, dnB, uDf.x));   // forma calculada: a luz usa a normal da própria forma, não a da fibra reta
+`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+  // grande dorsal e trapézio (médio e inferior): perto da origem ganham, na profundidade, de quem está por baixo e aparecia através deles; o trapézio ganha mais, para continuar por cima do grande dorsal
+  // (eretores, serrátil posterior inferior) em qualquer pose — a posição na tela não muda, só a ordem de quem fica na frente
+  if (uZb.x != 0.0) { vec4 c2 = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uZb.x * (fib ? 1.0 - smoothstep(uZb.y, uZb.z, aS) : 1.0), 0.0)); gl_Position.z = c2.z / c2.w * gl_Position.w; }`)
+        .replace('#include <shadowmap_vertex>', `
+  // quem ganhou na profundidade também recebe a sombra como se estivesse essa distância mais perto da câmera; senão quem está por baixo, e não aparece mais, deixava a sua sombra em manchas
+#ifdef USE_SHADOWMAP
+  if (uZb.x > 0.0 && fib) worldPosition.xyz += normalize(cameraPosition - worldPosition.xyz) * uZb.x * (1.0 - smoothstep(uZb.y, uZb.z, aS));
+#endif
+#include <shadowmap_vertex>`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-  if (fib) transformed = fibPos;`);
+  if (fib) transformed = fibPos;
+  if (uCtS != 0.0 && uCtK.w > 0.0) { vec3 rl = transformed - uCtP; float ld = uCtS * dot(rl, uCtN); if (ld < uCtK.x) transformed += uCtN * (uCtS * (uCtK.x - ld) * smoothstep(uCtK.y, uCtK.z, dot(rl, uCtB)) * uCtK.w); }
+  if (uDf.y > 0.0 && dot(dfA, dfA) + dot(dfB, dfB) > 0.0) transformed = position + mix(dfA, dfB, uDf.x) * uDf.y;   // forma calculada fora do site para este movimento: posição inteira (deslocamento a partir do repouso), misturada entre as duas poses-chave vizinhas — somar a diferença à conta do atlas serrilhava entre as poses-chave`);
     };
-    mat.customProgramCacheKey = () => 'fibra';
+    mat.onBeforeCompile = sh => { vert(sh); fibShader(sh, fibU(om)); };   // estrias das fibras: calculadas na forma de repouso, então acompanham o músculo deformado
+    mat.customProgramCacheKey = () => 'fibra55';
+    // sombra: o músculo deformado projeta sombra na forma em que está (antes não projetava nada, e a sombra de quem fica por baixo dele aparecia desenhada em cima)
+    const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    dm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '').replace('#include <begin_vertex>', 'vec3 objectNormal = normal;\n#include <skinnormal_vertex>\n#include <begin_vertex>'); vert(sh); sh.uniforms.uZb = { value: new THREE.Vector3(0, 0, 1) }; };   // a sombra usa a profundidade verdadeira, senão o músculo faz sombra em si mesmo
+    dm.customProgramCacheKey = () => 'fibraSombra39'; mat.userData.sombra = dm;
     return mat;
   }
   // cópia do músculo (ou costela) que a GPU deforma; o original fica escondido enquanto o motor está ativo
@@ -1253,15 +1537,23 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     if (nm) { const N = new THREE.Matrix3().getNormalMatrix(m.matrixWorld), v = new V3(), a = new Float32Array(nm.count * 3); for (let i = 0; i < nm.count; i++) { v.set(nm.getX(i), nm.getY(i), nm.getZ(i)).applyMatrix3(N).normalize(); a[3 * i] = v.x; a[3 * i + 1] = v.y; a[3 * i + 2] = v.z; } g.setAttribute('normal', new THREE.BufferAttribute(a, 3)); }
     if (m.geometry.index) g.setIndex(m.geometry.index); if (!nm) g.computeVertexNormals();
     g.setAttribute('skinIndex', new THREE.BufferAttribute(r.idx, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(r.wt, 4));
-    let mat = m.material;
+    if (m.geometry.attributes.fibS) g.setAttribute('fibS', m.geometry.attributes.fibS); if (m.geometry.attributes.sbV) g.setAttribute('sbV', m.geometry.attributes.sbV);   // coordenadas das fibras (mesma ordem de vértices)
+    let mat = m.material; const ct = contatoDe(n, g.attributes.position.array);
     if (r.fib) {
       g.setAttribute('aOP', new THREE.BufferAttribute(r.fib.op, 3)); g.setAttribute('aIP', new THREE.BufferAttribute(r.fib.ip, 3));
-      g.setAttribute('aIB', new THREE.BufferAttribute(r.fib.ib, 1)); g.setAttribute('aS', new THREE.BufferAttribute(r.fib.s, 1));
+      g.setAttribute('aIB', new THREE.BufferAttribute(r.fib.ib, 4)); g.setAttribute('aIW', new THREE.BufferAttribute(r.fib.iw, 4)); g.setAttribute('aS', new THREE.BufferAttribute(r.fib.s, 1));
       // músculos que cobrem a cabeça do úmero (deltoide e manguito): quase todo o corpo do músculo acompanha o úmero
-      mat = materialFibra(m.material, /deltoid|spinatus|Teres minor|Subscapularis/i.test(E[n].b || n) ? (window.__DL || [0, 0.12, 0.15, 0.55]) : [0, 0.22, 0.62, 1]);
+      // músculos longos que chegam ao úmero por um tendão que contorna o osso (grande dorsal, redondo maior, peitoral maior) e os que esticam muito na elevação do braço:
+      // só os últimos centímetros ficam rígidos com o osso; o resto do comprimento divide o esticamento por igual (sem degrau perto das pontas)
+      const nb = E[n].b || n, longo = /Teres major|Latissimus|pectoralis major/i.test(nb) ? 0.07 : /Long head of triceps|Coracobrachialis|Pectoralis minor/i.test(nb) ? 0.1 : /Semitendinosus|Semimembranosus|Long head of biceps femoris/i.test(nb) ? 0.08 : 0;   // isquiotibiais: na flexão do quadril, só a pontinha do tendão fica rígida no ísquio (antes sobrava um tufo pendurado embaixo do glúteo)
+      mat = materialFibra(m.material, longo ? [0, longo, 1 - longo, 1] : /spinatus|Teres minor|Subscapularis/i.test(nb) ? [0, 0.55, 0.8, 1] : /deltoid/i.test(nb) ? [0, 0.15, 0.5, 0.95] : /misto.*>(esc|cla)[de]$/.test(r.diag || '') ? [0, 0.22, 0.86, 1] : [0, 0.22, 0.62, 1], /Latissimus|trapezius|Rhomboid|pectoralis major/i.test(nb), /Gluteus maximus/i.test(nb) ? S.H[E[n].l === 'esquerdo' ? 'e' : 'd'] : null, longo ? [0.015, 0.04] : null, longo ? [longo, 1 - longo] : null, /Latissimus/i.test(nb) && S.inf ? capsEsc(E[n].l === 'esquerdo' ? 'e' : 'd') : null, ct, /Latissimus/i.test(nb) ? [0.014, 0.35, 0.6] : /(Ascending|Transverse) part of trapezius/i.test(nb) ? [0.024, 0.55, 0.85] : /Iliotibial tract/i.test(nb) ? [0.010, 2, 3] : /part of deltoid/i.test(nb) ? [0.008, 0.6, 0.9] : /External abdominal oblique|Rectus abdominis/i.test(nb) ? [0.008, 2, 3] : null);   // trato iliotibial: o vasto lateral aparecia através dele   // vasto lateral: a parte de cima perde, para não aparecer através do trato iliotibial   // só os grandes músculos que cobrem o gradil costal contornam as costelas
     }
-    c = new THREE.SkinnedMesh(g, mat); c.bind(S.esq, new M4());
-    if (r.fib) { const om = m.material; c.onBeforeRender = () => { mat.opacity = om.opacity; mat.transparent = om.transparent; mat.depthWrite = om.depthWrite; mat.emissiveIntensity = om.emissiveIntensity; mat.visible = om.visible; }; } c.frustumCulled = false; c.name = n; c.visible = false; c.userData.camada = m.userData.camada;
+    else if (ct) {   // músculo sem fibras que participa de um contato: usa o mesmo material, com as fibras desligadas (aS = -9)
+      const nv = g.attributes.position.count; g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(nv).fill(-9), 1)); g.setAttribute('aOP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIP', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('aIB', new THREE.BufferAttribute(new Float32Array(nv * 4), 4)); g.setAttribute('aIW', new THREE.BufferAttribute(new Float32Array(nv * 4), 4));
+      mat = materialFibra(m.material, [0, 0.22, 0.62, 1], false, null, null, null, null, ct);
+    }
+    c = new THREE.SkinnedMesh(g, mat); c.bind(S.esq, new M4()); c.receiveShadow = true; c.castShadow = true; if (mat.userData && mat.userData.sombra) c.customDepthMaterial = mat.userData.sombra;   // os músculos deformados pelas fibras ainda não projetam sombra (a sombra não acompanharia a deformação)
+    if (mat !== m.material) { const om = m.material; c.onBeforeRender = () => { mat.opacity = om.opacity; mat.transparent = om.transparent; mat.depthWrite = om.depthWrite; mat.emissiveIntensity = om.emissiveIntensity; mat.visible = om.visible; }; } c.frustumCulled = false; c.name = n; c.visible = false; c.userData.camada = m.userData.camada;
     S.grupoPele.add(c); S.clones.set(n, c); return c;
   }
 
@@ -1326,7 +1618,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     for (const [l, , sg] of LADOS) {
       const lado = !mv.lado || mv.lado === l, PL = mv.L ? mv.L[l] || {} : null, v = k => PL ? PL[k] || 0 : lado ? mv[k] || 0 : 0;
       // ombro: plano de elevação (0 = frontal/abdução, 90 = sagital/flexão), elevação no plano e rotação axial (medial +)
-      let om = lado && mv.omb ? mv.omb : mv.flex && lado ? { a: 90, b: mv.flex } : mv.abd && lado ? { a: 0, b: mv.abd, rl: 1 } : { a: 0, b: 0 }, RelL = null;
+      let om = lado && mv.omb ? mv.omb : mv.flex && lado ? { a: 90, b: mv.flex, puro: mv.agach ? 0 : 1 } : mv.abd && lado ? { a: 0, b: mv.abd, rl: 1 } : { a: 0, b: 0 }, RelL = null;
       if (PL) {   // modo livre: flexão, abdução e rotação ao mesmo tempo; o ritmo escapuloumeral sai da elevação resultante
         RelL = rX(-(PL.ombF || 0)).multiply(rZ(-sg * (PL.ombA || 0))).multiply(rY(sg * (PL.ombR || 0)));
         const vd = new V3(0, -1, 0).applyMatrix4(RelL), b = Math.acos(Math.max(-1, Math.min(1, -vd.y))) / RAD, a = Math.atan2(Math.abs(vd.z), Math.abs(vd.x) + 1e-6) / RAD;
@@ -1335,15 +1627,15 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
       // ritmo escapuloumeral: até ~30° quase só a glenoumeral; depois a escápula gira para cima 1° a cada 2° do úmero
       const ph0 = Math.max(0, Math.min(150, (om.b || 0) - 30)) * 0.34, phi = ph0 + v('escRot'), rl = om.rl ? Math.max(0, om.b - 70) * 0.55 : 0; A['phi' + l] = phi; A['rl' + l] = rl;
       // junto com a rotação para cima: a clavícula eleva (sobe a escápula) e a escápula contorna o gradil costal (protração), mais na flexão que na abdução
-      const plano = Math.sin(Math.max(0, Math.min(90, om.a || 0)) * RAD), elevR = ph0 / 55 * 3.2, protR = ph0 * (0.03 + 0.05 * plano);
+      const plano = Math.sin(Math.max(0, Math.min(90, om.a || 0)) * RAD), elevR = ph0 / 55 * 1.4, protR = ph0 * (0.03 + 0.05 * plano);
       const Me = lv[13].clone().multiply(new M4().makeTranslation(0, (g('esc', 'elev', l) + v('escElev') + elevR) / 100, 0)).multiply(em(S.Ct, rY(sg * (g('esc', 'prot', l) + v('escProt') + protR)))).multiply(em(S.G[l], rY(sg * g('esc', 'wing', l))))
         .multiply(em(S.pUR[l], new M4().makeRotationAxis(S.eUR[l], phi * RAD))).multiply(em(S.ac[l], rX(-phi * 0.2))).multiply(em(S.Cs[l], rZ(sg * g('esc', 'rotInf', l)).multiply(rX(g('esc', 'tilt', l)))));   // rotação para cima em torno da acromioclavicular
       { // o ângulo inferior não pode sair do gradil costal: se passar, a escápula gira em torno do eixo vertical da acromioclavicular (contorna o tórax)
-        const ac1 = S.ac[l].clone().applyMatrix4(Me), fora = b => { const p = S.inf[l].clone().applyMatrix4(em(ac1, rY(sg * b)).multiply(Me)); return Math.abs(p.x) - S.torX[l]; };
-        if (fora(0) > 0) { let a = 0, bb = 50; if (fora(bb) > 0) bb = -50; for (let it = 0; it < 18; it++) { const m = (a + bb) / 2; if (fora(m) > 0) a = m; else bb = m; } Me.premultiply(em(ac1, rY(sg * bb))); }
+        const ac1 = S.ac[l].clone().applyMatrix4(Me), Ti = lv[13].clone().invert(), fora = b => { const p = S.inf[l].clone().applyMatrix4(em(ac1, rY(sg * b)).multiply(Me)).applyMatrix4(Ti); return Math.abs(p.x) - S.torX[l]; };   // medido no tórax (Ti), não no mundo: com o tronco inclinado ou rodado a conta no mundo girava a escápula sem motivo
+        if (fora(0) > 0) { let a = 0, bb = 22; if (fora(bb) <= 0) for (let it = 0; it < 18; it++) { const m = (a + bb) / 2; if (fora(m) > 0) a = m; else bb = m; } Me.premultiply(em(ac1, rY(sg * bb))); }   // no máximo 22°: a escápula continua atrás e ao lado do tórax, não vai para a frente
       }
       M['esc' + l] = Me;
-      const Rel = RelL || rY(sg * (om.a || 0)).multiply(rZ(-sg * (om.b || 0))).multiply(rY(sg * ((om.r || 0) - rl)));
+      const Rel = RelL || rY(sg * (om.a || 0)).multiply(rZ(-sg * (om.b || 0))).multiply(rY(sg * ((om.r || 0) - rl - (om.puro ? om.a || 0 : 0))));   // puro: o braço sobe no plano sem girar em torno do próprio eixo
       const Mu = tra(S.Hh[l].clone().applyMatrix4(Me)).multiply(rY(sg * g('braco', 'rot', l))).multiply(Rel).multiply(neg(S.Hh[l]));
       const Mul = Mu.clone().multiply(em(S.Co[l], rX(-v('cot'))));
       const eixoPr = S.Uh[l].clone().sub(S.Rh[l]).normalize();   // pronação: o rádio gira em volta da ulna (da cabeça do rádio à cabeça da ulna)
@@ -1357,7 +1649,9 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
         M['po' + l] = Dd.pol ? M['mao' + l].clone().multiply(Rax(Dd.pol, Dd.tax, Dd.tsn * 55 * pg)) : M['mao' + l].clone();
       }
       const sc = S.sc[l], sc2 = campoPt(sc), ac2 = S.ac[l].clone().applyMatrix4(Me);
-      const q = new THREE.Quaternion().setFromUnitVectors(S.ac[l].clone().sub(sc).normalize(), ac2.sub(sc2).normalize());
+      // a clavícula gira primeiro junto com o tórax (inclusive em torno do próprio eixo) e depois só o que falta para apontar para o acrômio
+      const qT = new THREE.Quaternion().setFromRotationMatrix(lv[13]), d0c = S.ac[l].clone().sub(sc).normalize().applyQuaternion(qT);
+      const q = new THREE.Quaternion().setFromUnitVectors(d0c, ac2.sub(sc2).normalize()).multiply(qT);
       M['cla' + l] = tra(sc2).multiply(new M4().makeRotationFromQuaternion(q)).multiply(neg(sc));
     }
     if (mv.L) {   // o pé mais baixo fica no chão (no modo livre o corpo "fica em pé" sobre ele; na marcha, como numa esteira)
@@ -1374,6 +1668,14 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     S.M = M;
     S.SEGN.forEach((s, i) => S.bones[i].matrixWorld.copy(M[s] || I));
     S.FM.forEach((e, j) => S.bones[S.SEGN.length + j].matrixWorld.fromArray(e));
+    PV.m.value.copy(M.pelve); PV.mi.value.copy(M.pelve).invert();
+    for (const l of ['d', 'e']) {   // planos de contato do joelho e do cotovelo
+      const pl = (u, C, P1, m1, P2, m2, g0, g1) => { if (!C || !P1 || !P2 || !m1 || !m2) { u.k.value.w = 0; return; } const c1 = C.clone().applyMatrix4(m1), ut = P1.clone().applyMatrix4(m1).sub(c1).normalize(), us = P2.clone().applyMatrix4(m2).sub(C.clone().applyMatrix4(m2)).normalize();
+        const fl = 180 - Math.acos(Math.max(-1, Math.min(1, ut.dot(us)))) / RAD, t = Math.min(1, Math.max(0, (fl - g0) / (g1 - g0))); u.k.value.w = t * t * (3 - 2 * t); if (t <= 0) return; u.p.value.copy(c1); u.n.value.copy(ut).sub(us).normalize(); u.b.value.copy(ut).add(us).normalize(); };
+      pl(CT['joe' + l], S.K[l], S.H[l], M['coxa' + l], S.A[l], M['perna' + l], 75, 105);
+      pl(CT['cot' + l], S.Rh && S.Rh[l], S.Hh && S.Hh[l], M['umero' + l], S.Wr && S.Wr[l], M['ulna' + l], 85, 115);
+    } for (const l of ['d', 'e']) if (M['esc' + l]) { ES[l].m.value.copy(M['esc' + l]); ES[l].mi.value.copy(M['esc' + l]).invert(); }
+    if (TX.ok && S.FM[TX.j]) { TX.m.value.fromArray(S.FM[TX.j]); TX.mi.value.copy(TX.m.value).invert(); TX.y.value.z = 1; }
     // intermediários: o segmento de cima girado 1/4, 1/2 e 3/4 do caminho até o de baixo, em torno do pivô da articulação
     const base = S.SEGN.length + S.FM.length, q = new THREE.Quaternion(), qi = new THREE.Quaternion(), pos = new V3(), esc = new V3(), Ma = new M4(), Rl = new M4();
     for (const p of S.pares) {
@@ -1469,8 +1771,46 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
 
   /* --- aplicar a pose --- */
+  const DFZ = new Map();   // atributo de zeros por tamanho
+  // modo livre: com o tronco parado e o braço perto da abdução ou da flexão puras (acima de 60°), o ombro usa as formas calculadas desses dois movimentos
+  // (sem elas o deltoide com o braço no alto ficava em cacos). Cada lado tem o seu ângulo, então a mistura entre as poses-chave é feita aqui e não no shader.
+  function formasLivre() {
+    const u = FORMAS.u.value, c = LV.c || {}, usados = new Set(); let q = 0;
+    const reto = FORMAS.ok && !/[?&]formas=0/.test(location.search) && Object.values(c).every(v => typeof v !== 'number' || Math.abs(v) < 1.5) && S.M && S.M.pelve && S.M.pelve.elements.every((e, i) => Math.abs(e - (i % 5 === 0 ? 1 : 0)) < 2e-3);
+    if (reto) for (const l of ['d', 'e']) {
+      const P = LV[l] || {}, A = P.ombA || 0, F = P.ombF || 0;
+      const id = Math.abs(P.ombR || 0) > 45 ? null : A >= 60 && Math.abs(F) <= 25 ? 'mov-abducao-ombro' : F >= 60 && Math.abs(A) <= 25 ? 'mov-flexao-ombro' : null; if (!id) continue;
+      const mv = FORMAS.movs[id]; if (!mv) { formasMov(id); continue; }
+      const x = Math.min(0.9999, Math.max(0, (id === 'mov-abducao-ombro' ? A : F) / 180)) * mv.n, i0 = Math.floor(x), f = x - i0, suf = l === 'd' ? '.r' : '.l', ch = id + ':' + x.toFixed(3); q = mv.q;
+      for (const n in mv.mus) {
+        if (!n.endsWith(suf) || /biceps brachii/i.test(n)) continue; const cl = S.clones.get(n); if (!cl) continue; const [off, nv, noff] = mv.mus[n]; if (cl.geometry.attributes.position.count !== nv || noff == null) continue;
+        usados.add(n); let W = cl.userData.lvBuf; if (!W || W.d.length !== nv * 3) { W = cl.userData.lvBuf = { d: new Int16Array(nv * 3), n: new Int8Array(nv * 3) }; W.da = new THREE.BufferAttribute(W.d, 3); W.na = new THREE.BufferAttribute(W.n, 3); }
+        const g = cl.geometry; if (g.attributes.dfA === W.da && W.ch === ch) continue; W.ch = ch;
+        const a = new Int16Array(mv.buf, mv.base + (off + i0 * nv * 3) * 2, nv * 3), b = new Int16Array(mv.buf, mv.base + (off + (i0 + 1) * nv * 3) * 2, nv * 3), na = new Int8Array(mv.buf, mv.base + mv.nb + noff + i0 * nv * 3, nv * 3), nb = new Int8Array(mv.buf, mv.base + mv.nb + noff + (i0 + 1) * nv * 3, nv * 3);
+        for (let i = 0, N = nv * 3; i < N; i++) { W.d[i] = a[i] + (b[i] - a[i]) * f; W.n[i] = na[i] + (nb[i] - na[i]) * f; }
+        W.da.needsUpdate = true; W.na.needsUpdate = true; g.setAttribute('dfA', W.da); g.setAttribute('dfB', W.da); g.setAttribute('dnA', W.na); g.setAttribute('dnB', W.na);
+      }
+    }
+    if (S.formaCom) for (const n of [...S.formaCom]) if (!usados.has(n)) { const cl = S.clones.get(n); if (cl) for (const at of ['dfA', 'dfB', 'dnA', 'dnB']) cl.geometry.deleteAttribute(at); S.formaCom.delete(n); }
+    S.formaCom = S.formaCom || new Set(); for (const n of usados) S.formaCom.add(n); S.formaChave = null; u.set(0, usados.size ? q : 0);
+  }
+  function formas(k) {
+    if (movAtivo && movAtivo.id === 'livre') return formasLivre();
+    const mv = FORMAS.ok && S.formaId ? FORMAS.movs[S.formaId] : null; if (!mv) { FORMAS.u.value.y = 0; if (FORMAS.ok && S.formaId) formasMov(S.formaId); return; }
+    const x = Math.min(0.9999, Math.max(0, k)) * mv.n, i0 = Math.floor(x); FORMAS.u.value.set(x - i0, mv.q);
+    const chave = S.formaId + ':' + i0; if (S.formaChave === chave) return; S.formaChave = chave;
+    // músculo que tinha forma em outro movimento e não tem neste: zera, senão ele ficaria com a forma do movimento anterior
+    if (S.formaCom) for (const n of S.formaCom) if (!mv.mus[n]) { const c = S.clones.get(n); if (c) for (const a of ['dfA', 'dfB', 'dnA', 'dnB']) c.geometry.deleteAttribute(a); S.formaCom.delete(n); }
+    S.formaCom = S.formaCom || new Set();
+    for (const n in mv.mus) { const c = S.clones.get(n); if (!c) continue; const [off, nv, noff] = mv.mus[n]; if (c.geometry.attributes.position.count !== nv) continue; S.formaCom.add(n);
+      const cache = c.userData.dfAt || (c.userData.dfAt = {}), id = S.formaId + ':';
+      const at = i => cache[id + i] || (cache[id + i] = new THREE.BufferAttribute(new Int16Array(mv.buf, mv.base + (off + i * nv * 3) * 2, nv * 3), 3));   // a pose-chave 0 também vem do arquivo: há movimentos que não começam no repouso
+      const nat = i => cache[id + 'n' + i] || (cache[id + 'n' + i] = new THREE.BufferAttribute(new Int8Array(mv.buf, mv.base + mv.nb + noff + i * nv * 3, nv * 3), 3));
+      c.geometry.setAttribute('dfA', at(i0)); c.geometry.setAttribute('dfB', at(i0 + 1));
+      if (noff != null) { c.geometry.setAttribute('dnA', nat(i0)); c.geometry.setAttribute('dnB', nat(i0 + 1)); } }
+  }
   function aplicar(k, fim = true) {
-    S.k = k; calc();
+    S.k = k; calc(); formas(k);
     for (const r of S.rig) { r.m.matrixAutoUpdate = false; r.m.matrix.copy(r.Pi).multiply(S.M[r.seg]).multiply(r.M0); }
     if (fim) for (const n of S.usar) { const c = S.clones.get(n); if (c) c.boundingSphere = null; }   // o toque recalcula a área do músculo na pose nova
     atualizarFerr(); if (S.aoMudar) S.aoMudar(k);
@@ -1483,7 +1823,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
   function iniciar(def, fer, musculos, op = {}) {
     preparar(); if (S.ativo) sair();
-    S.def = def || {}; S.gen = op.gen || null; S.rotExtra = op.rot || null; S.fer = new Set(fer || []); S.ativo = true; window.POSE_ON = true;
+    S.formaId = op.forma || null; S.formaChave = null; S.def = def || {}; S.gen = op.gen || null; S.rotExtra = op.rot || null; S.fer = new Set(fer || []); S.ativo = true; window.POSE_ON = true;
     S.musculos = musculos; usar(musculos, op.todos);
     aplicar(op.k0 || 0);
   }
@@ -1509,7 +1849,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   }
   const alvos = () => S.ativo ? [...S.usar].map(n => S.clones.get(n)).filter(c => c && c.visible) : [];
   return { S, pele, iniciar, sair, sinc, aplicar, animar, tick, rotulos, leituraHTML, atualizarFerr, alvos, setTodos(on) { usar(S.musculos || [], on); aplicar(S.k); },
-    get ativo() { return S.ativo; }, get pronta() { return !!S.peleOk; }, parar() { S.anim = null; },
+    get TX() { return TX; }, get PV() { return PV; }, get ativo() { return S.ativo; }, get pronta() { return !!S.peleOk; }, parar() { S.anim = null; },
     // laço contínuo (marcha): fase de 0 a 1 que avança sozinha; pausa e velocidade sem perder a fase
     laco(dur, fase) { S.anim = null; S.loop = { t: performance.now(), dur, fase: fase ?? (S.loop ? S.loop.fase : 0), pausa: false }; },
     pausarLaco(p) { if (S.loop) { S.loop.pausa = p; S.loop.t = performance.now(); } },
@@ -1671,19 +2011,19 @@ const MU = {
   pelAnt: ['Psoas major', 'Iliacus muscle', 'Rectus femoris muscle', 'Iliocostalis lumborum muscle', 'Longissimus thoracis muscle'],
   pelRet: ['Rectus abdominis muscle', 'External abdominal oblique muscle', 'Gluteus maximus muscle', 'Semitendinosus muscle', 'Long head of biceps femoris'],
 };
-const PLANOS = { sag: ['sagital', 'látero-lateral (médio-lateral)', '#2fd3c6'], fro: ['frontal', 'anteroposterior', '#ff8a45'], tra: ['transverso', 'longitudinal (vertical)', '#b896ff'] };
+const PLANOS = { sag: ['sagital', 'látero-lateral (médio-lateral)', '#3fd8cb'], fro: ['frontal', 'anteroposterior', '#ff8a45'], tra: ['transverso', 'longitudinal (vertical)', '#b896ff'] };
 // eixo desenhado: 'X' látero-lateral, 'Z' anteroposterior, 'Y' vertical, ou [marco, marco] ao longo do segmento
 // cada item: [id, articulação, movimento, plano, max (°), amplitude, gen(a) com a em graus, músculos, descrição, marco do pivô, eixo, enquadramento, vista, lado colorido]
 const omb = (o, x = {}) => ({ mov: { lado: 'd', omb: o, ...x } });
 const per = (p, x = {}) => ({ mov: { perna: { lado: 'd', ...p }, ...x } });
 const pernaErguida = { qa: 90, qb: 25, joe: 55 };
 const CAT = [
-  ['omb-flex', 'Ombro (glenoumeral)', 'Flexão', 'sag', 180, '0 a 180°', a => omb({ a: 90, b: a }), MU.ombFlex, 'O braço sobe à frente. Até cerca de 30° o movimento é quase só da glenoumeral; depois a escápula gira para cima, cerca de 1° para cada 2° do úmero (ritmo escapuloumeral). Exemplos: elevação frontal, desenvolvimento.', 'omb_d', 'X', 'ombro', 'lat'],
-  ['omb-ext', 'Ombro (glenoumeral)', 'Extensão', 'sag', 50, '0 a 45–60°', a => omb({ a: 90, b: -a }), MU.ombExt, 'O braço vai para trás do corpo. A extensão além da posição anatômica é curta, limitada pela cápsula anterior e pelos ligamentos glenoumerais. A partir do braço elevado, a extensão até o lado do corpo é o movimento das puxadas e do pullover.', 'omb_d', 'X', 'ombro', 'lat'],
-  ['omb-abd', 'Ombro (glenoumeral)', 'Abdução', 'fro', 180, '0 a 180°', a => omb({ a: 0, b: a, rl: 1 }), MU.ombAbd, 'O braço se afasta da linha média pelo lado. Acima de cerca de 90° o úmero gira para fora (rotação lateral) para o tubérculo maior passar por baixo do acrômio. Exemplo: elevação lateral.', 'omb_d', 'Z', 'ombro', 'ant'],
-  ['omb-adu', 'Ombro (glenoumeral)', 'Adução', 'fro', 40, '0 a 30–40° (com leve flexão)', a => omb({ a: 30, b: -a }), MU.ombAdu, 'O braço se aproxima e cruza a linha média. Como o tronco está no caminho, a adução além da posição anatômica só acontece com uma leve flexão. Do braço abduzido de volta ao lado do corpo é a adução das puxadas abertas e do crucifixo inverso na polia baixa.', 'omb_d', 'Z', 'ombro', 'ant'],
-  ['omb-rm', 'Ombro (glenoumeral)', 'Rotação medial (interna)', 'tra', 80, '0 a 70–90°', a => omb({ a: 0, b: 0, r: a }, { cot: 90 }), MU.ombRM, 'O úmero gira em torno do próprio eixo e o antebraço (com o cotovelo a 90°) vai em direção ao abdome. Com o braço ao lado do corpo, acontece no plano transverso em torno do eixo longitudinal do úmero.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
-  ['omb-rl', 'Ombro (glenoumeral)', 'Rotação lateral (externa)', 'tra', 85, '0 a 80–90°', a => omb({ a: 0, b: 0, r: -a }, { cot: 90 }), MU.ombRL, 'O úmero gira para fora e o antebraço se afasta do corpo. Infraespinal e redondo menor fazem quase todo o trabalho: são pequenos, por isso a rotação lateral é bem mais fraca que a medial.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
+  ['omb-flex', 'Ombro (glenoumeral)', 'Flexão', 'sag', 180, '0 a 180°', a => omb({ a: 90, b: a, puro: 1 }), MU.ombFlex, 'O braço sobe à frente. Até cerca de 30° o movimento é quase só da glenoumeral; depois a escápula gira para cima, cerca de 1° para cada 2° do úmero (ritmo escapuloumeral). Exemplos: elevação frontal, desenvolvimento.', 'omb_d', 'X', 'ombro', 'lat'],
+  ['omb-ext', 'Ombro (glenoumeral)', 'Extensão', 'sag', 50, '0 a 45–60°', a => omb({ a: 90, b: -a, puro: 1 }), MU.ombExt, 'O braço vai para trás do corpo. A extensão além da posição anatômica é curta, limitada pela cápsula anterior e pelos ligamentos glenoumerais. A partir do braço elevado, a extensão até o lado do corpo é o movimento das puxadas e do pullover.', 'omb_d', 'X', 'ombro', 'lat'],
+  ['omb-abd', 'Ombro (glenoumeral)', 'Abdução', 'fro', 180, '0 a 180°', a => omb({ a: Math.max(0, a - 120) * 0.3, b: a, rl: 1 }), MU.ombAbd, 'O braço se afasta da linha média pelo lado. Acima de cerca de 90° o úmero gira para fora (rotação lateral) para o tubérculo maior passar por baixo do acrômio. Exemplo: elevação lateral.', 'omb_d', 'Z', 'ombro', 'ant'],
+  ['omb-adu', 'Ombro (glenoumeral)', 'Adução', 'fro', 40, '0 a 30–40° (com leve flexão)', a => omb({ a: 135, b: a, puro: 1 }), MU.ombAdu, 'O braço se aproxima e cruza a linha média. Como o tronco está no caminho, a adução além da posição anatômica só acontece com uma leve flexão. Do braço abduzido de volta ao lado do corpo é a adução das puxadas abertas e do crucifixo inverso na polia baixa.', 'omb_d', 'Z', 'ombro', 'ant'],
+  ['omb-rm', 'Ombro (glenoumeral)', 'Rotação medial (interna)', 'tra', 80, '0 a 70–90°', a => omb({ a: 50, b: 0.25 * a, r: a, puro: 1 }, { cot: 90 }), MU.ombRM, 'O úmero gira em torno do próprio eixo e o antebraço (com o cotovelo a 90°) vai em direção ao abdome. Com o braço ao lado do corpo, acontece no plano transverso em torno do eixo longitudinal do úmero.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
+  ['omb-rl', 'Ombro (glenoumeral)', 'Rotação lateral (externa)', 'tra', 85, '0 a 80–90°', a => omb({ a: 0, b: 0.12 * a, r: -a, puro: 1 }, { cot: 90 }), MU.ombRL, 'O úmero gira para fora e o antebraço se afasta do corpo. Infraespinal e redondo menor fazem quase todo o trabalho: são pequenos, por isso a rotação lateral é bem mais fraca que a medial.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'frente'],
   ['omb-rm90', 'Ombro (glenoumeral)', 'Rotação medial com o braço abduzido a 90°', 'sag', 70, '0 a 70°', a => omb({ a: 0, b: 90, r: a }, { cot: 90 }), MU.ombRM, 'É a mesma rotação medial, mas com o braço na horizontal: o eixo do úmero agora é látero-lateral, então o movimento acontece no plano sagital. O plano e o eixo dependem da posição do segmento, não do nome do movimento.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'lat'],
   ['omb-rl90', 'Ombro (glenoumeral)', 'Rotação lateral com o braço abduzido a 90°', 'sag', 90, '0 a 90°', a => omb({ a: 0, b: 90, r: -a }, { cot: 90 }), MU.ombRL, 'Posição de arremesso e do teste de apreensão. Com o braço a 90°, a rotação lateral acontece no plano sagital e tensiona a cápsula anterior: é a posição de maior risco em quem tem instabilidade anterior.', 'omb_d', ['omb_d', 'cot_d'], 'ombro', 'lat'],
   ['omb-had', 'Ombro (glenoumeral)', 'Adução horizontal (flexão horizontal)', 'tra', 130, '0 a 120–130° (a partir de 90° de abdução)', a => omb({ a, b: 90 }), MU.ombHAd, 'Com o braço elevado a 90° pelo lado, ele vem para a frente e cruza o corpo na altura do ombro. O braço está na horizontal e gira em torno de um eixo vertical: plano transverso. Exemplos: crucifixo, voador, supino.', 'omb_d', 'Y', 'ombro', 'alto'],
@@ -1692,7 +2032,7 @@ const CAT = [
   ['esc-dep', 'Escápula (cintura escapular)', 'Depressão', 'fro', 10, 'cerca de 10° na esternoclavicular', a => ({ mov: { lado: 'd', escElev: -a / 9 } }), MU.escDep, 'A escápula desce. Na barra paralela e no início da barra fixa, a depressão é o que "ergue" o corpo sem dobrar os cotovelos.', 'acr_d', 'Z', 'tronco', 'post'],
   ['esc-pro', 'Escápula (cintura escapular)', 'Protração (abdução)', 'tra', 15, 'cerca de 15–20° na esternoclavicular', a => ({ mov: { lado: 'd', escProt: a } }), MU.escPro, 'A escápula desliza para a frente e para fora, contornando o tórax. É o fim do soco e do supino "plus". Plano transverso, eixo vertical na esternoclavicular.', 'acr_d', 'Y', 'tronco', 'alto'],
   ['esc-ret', 'Escápula (cintura escapular)', 'Retração (adução)', 'tra', 15, 'cerca de 15° na esternoclavicular', a => ({ mov: { lado: 'd', escProt: -a } }), MU.escRet, 'A escápula se aproxima da coluna. É o final das remadas.', 'acr_d', 'Y', 'tronco', 'alto'],
-  ['esc-rs', 'Escápula (cintura escapular)', 'Rotação para cima (superior)', 'fro', 60, '0 a cerca de 60°', a => ({ mov: { lado: 'd', escRot: a } }), MU.escRS, 'O ângulo inferior vai para fora e a cavidade glenoidal se volta para cima. Acompanha toda elevação do braço acima de cerca de 30°. O eixo fica perto da acromioclavicular, perpendicular ao corpo da escápula.', 'acr_d', 'Z', 'tronco', 'post'],
+  ['esc-rs', 'Escápula (cintura escapular)', 'Rotação para cima (superior)', 'fro', 60, '0 a cerca de 60°', a => ({ mov: { lado: 'd', omb: { a: 30, b: 3 * a, rl: 1 }, escRot: a - Math.max(0, Math.min(150, 3 * a - 30)) * 0.34 } }), MU.escRS, 'O ângulo inferior vai para fora e a cavidade glenoidal se volta para cima. Acompanha toda elevação do braço acima de cerca de 30°. O eixo fica perto da acromioclavicular, perpendicular ao corpo da escápula.', 'acr_d', 'Z', 'tronco', 'post'],
   ['esc-ri', 'Escápula (cintura escapular)', 'Rotação para baixo (inferior)', 'fro', 15, 'volta à posição de repouso e cerca de 10–15° além', a => ({ mov: { lado: 'd', escRot: -a } }), MU.escRI, 'O ângulo inferior volta em direção à coluna e a glenoide aponta para baixo. É o movimento da escápula na volta das puxadas e da barra fixa.', 'acr_d', 'Z', 'tronco', 'post'],
   ['cot-flex', 'Cotovelo', 'Flexão', 'sag', 145, '0 a 145°', a => ({ mov: { lado: 'd', cot: a } }), MU.cotF, 'O antebraço se aproxima do braço. Articulação em dobradiça (gínglimo): um único grau de liberdade, plano sagital, eixo látero-lateral que passa pelos epicôndilos. Exemplo: rosca.', 'cot_d', 'X', 'braco', 'lat'],
   ['cot-ext', 'Cotovelo', 'Extensão', 'sag', 100, 'até 0° (até 5–10° de hiperextensão é comum)', a => ({ mov: { lado: 'd', cot: 90 - a } }), MU.cotE, 'Do cotovelo flexionado até a extensão completa, quando o olécrano encaixa na fossa do úmero. Exemplos: tríceps na polia, supino, flexão de braço.', 'cot_d', 'X', 'braco', 'lat'],
@@ -1705,8 +2045,8 @@ const CAT = [
   ['qua-flex', 'Quadril', 'Flexão (com joelho flexionado)', 'sag', 120, '0 a 120–125°', a => per({ qa: 90, qb: a, joe: a * 0.95 }), MU.quaF, 'A coxa sobe em direção ao tronco. Com o joelho flexionado, os isquiotibiais ficam frouxos e a amplitude é maior. Exemplos: elevação de joelhos, fundo do agachamento.', 'qua_d', 'X', 'corpo', 'lat'],
   ['qua-flexE', 'Quadril', 'Flexão (com joelho estendido)', 'sag', 80, '0 a cerca de 80–90°', a => per({ qa: 90, qb: a }), MU.quaF, 'Com o joelho estendido, os isquiotibiais (que cruzam quadril e joelho) limitam a flexão. É a base do teste de elevação da perna estendida.', 'qua_d', 'X', 'corpo', 'lat'],
   ['qua-ext', 'Quadril', 'Extensão', 'sag', 25, '0 a 10–30°', a => per({ qa: 90, qb: -a }), MU.quaE, 'A coxa vai para trás do corpo. É curta porque o ligamento iliofemoral, o mais forte do corpo, fica tenso. A partir da flexão de volta à posição anatômica, é o movimento do levantamento terra, da elevação pélvica e da subida do agachamento.', 'qua_d', 'X', 'corpo', 'lat'],
-  ['qua-abd', 'Quadril', 'Abdução', 'fro', 45, '0 a 45°', a => per({ qa: 0, qb: a }), MU.quaAbd, 'A perna se afasta da linha média pelo lado. O glúteo médio também é o grande estabilizador da pelve no apoio unipodal (caminhada, corrida).', 'qua_d', 'Z', 'corpo', 'ant'],
-  ['qua-adu', 'Quadril', 'Adução', 'fro', 20, '0 a 15–30° (cruzando à frente)', a => per({ qa: 25, qb: -a }), MU.quaAdu, 'A perna cruza a linha média, passando à frente da outra. Exemplo: cadeira adutora (na volta da abertura).', 'qua_d', 'Z', 'corpo', 'ant'],
+  ['qua-abd', 'Quadril', 'Abdução', 'fro', 45, '0 a 45°', a => per({ qa: 0, qb: a }, { lado: 'd', omb: { a: 0, b: 0.55 * a } }), MU.quaAbd, 'A perna se afasta da linha média pelo lado. O glúteo médio também é o grande estabilizador da pelve no apoio unipodal (caminhada, corrida).', 'qua_d', 'Z', 'corpo', 'ant'],
+  ['qua-adu', 'Quadril', 'Adução', 'fro', 20, '0 a 15–30° (cruzando à frente)', a => per({ qa: 140, qb: a }), MU.quaAdu, 'A perna cruza a linha média, passando à frente da outra. Exemplo: cadeira adutora (na volta da abertura).', 'qua_d', 'Z', 'corpo', 'ant'],
   ['qua-rm', 'Quadril', 'Rotação medial (interna)', 'tra', 40, '0 a 35–45°', a => per({ qa: 90, joe: 90, qr: a }), MU.quaRM, 'O fêmur gira em torno do próprio eixo e a ponta do pé vai para dentro. Com o joelho a 90° (como no modelo), a perna "aponta" o giro: o pé vai para fora quando o quadril gira para dentro.', 'qua_d', ['qua_d', 'joe_d'], 'corpo', 'alto'],
   ['qua-rl', 'Quadril', 'Rotação lateral (externa)', 'tra', 45, '0 a 45°', a => per({ qa: 90, joe: 90, qr: -a }), MU.quaRL, 'O fêmur gira para fora. Os rotadores laterais profundos (piriforme, obturadores, gêmeos e quadrado femoral) ficam logo atrás da articulação e também a estabilizam.', 'qua_d', ['qua_d', 'joe_d'], 'corpo', 'alto'],
   ['qua-hab', 'Quadril', 'Abdução horizontal', 'tra', 45, '0 a 40–45° (a partir de 90° de flexão)', a => per({ qa: 90 - a, qb: 90, qr: -a, joe: 90 }), MU.quaHAb, 'Com o quadril flexionado a 90°, a coxa se abre para o lado na horizontal: plano transverso, eixo vertical. Exemplo: abdução de quadril sentado na cadeira abdutora.', 'qua_d', 'Y', 'corpo', 'alto'],
@@ -1727,11 +2067,11 @@ const CAT = [
   ['cer-rot', 'Coluna cervical', 'Rotação (para a direita)', 'tra', 60, '0 a 60–80° para cada lado', a => ({ col: { cerI: [0, 0, -a * 0.45], cerS: [0, 0, -a * 0.55] } }), MU.cerR, 'O rosto gira para o lado. Cerca de metade da rotação acontece entre C1 e C2 (atlantoaxial). O esternocleidomastóideo de um lado gira a cabeça para o lado oposto.', 'c7', 'Y', 'cabeca', 'alto'],
   ['tor-flex', 'Coluna torácica', 'Flexão', 'sag', 35, '0 a 30–40°', a => ({ col: { torI: [a * 0.55], torS: [a * 0.45] } }), MU.trF, 'As costas se arredondam. A caixa torácica deixa a coluna torácica mais rígida que a cervical e a lombar.', 't7', 'X', 'tronco', 'lat'],
   ['tor-ext', 'Coluna torácica', 'Extensão', 'sag', 20, '0 a 20–25°', a => ({ col: { torI: [-a * 0.55], torS: [-a * 0.45] } }), MU.trE, 'O tórax se abre e a curva torácica diminui. Os processos espinhosos, longos e inclinados para baixo, limitam a extensão. É a mobilidade que falta a muita gente nos exercícios acima da cabeça.', 't7', 'X', 'tronco', 'lat'],
-  ['tor-incl', 'Coluna torácica', 'Inclinação lateral (para a direita)', 'fro', 25, '0 a 25–30° para cada lado', a => ({ col: { torI: [0, a * 0.55], torS: [0, a * 0.45] } }), MU.trL, 'O tronco inclina para o lado no meio das costas. As costelas limitam o movimento.', 't7', 'Z', 'tronco', 'post'],
+  ['tor-incl', 'Coluna torácica', 'Inclinação lateral (para a direita)', 'fro', 25, '0 a 25–30° para cada lado', a => ({ col: { torI: [0, a * 0.55], torS: [0, a * 0.45] }, mov: { lado: 'e', omb: { a: 0, b: 0.5 * a } } }), MU.trL, 'O tronco inclina para o lado no meio das costas. As costelas limitam o movimento.', 't7', 'Z', 'tronco', 'post'],
   ['tor-rot', 'Coluna torácica', 'Rotação (para a direita)', 'tra', 35, '0 a 30–35° para cada lado', a => ({ col: { torI: [0, 0, -a * 0.55], torS: [0, 0, -a * 0.45] } }), MU.trR, 'A maior parte da rotação do tronco acontece aqui, porque as facetas articulares torácicas estão no plano frontal e deixam as vértebras girarem. O oblíquo externo de um lado trabalha com o oblíquo interno do outro.', 't7', 'Y', 'tronco', 'alto'],
   ['lom-flex', 'Coluna lombar', 'Flexão', 'sag', 45, '0 a 40–50°', a => ({ col: { lum: [a] } }), MU.trF, 'A curva lombar se desfaz e se inverte. Junto com a flexão do quadril forma o ritmo lombopélvico (veja em Exercícios, "Flexão do tronco").', 'l3', 'X', 'corpo', 'lat'],
   ['lom-ext', 'Coluna lombar', 'Extensão', 'sag', 20, '0 a 15–20°', a => ({ col: { lum: [-a] } }), MU.trE, 'A curva lombar aumenta. As facetas articulares se aproximam e limitam o fim do movimento.', 'l3', 'X', 'corpo', 'lat'],
-  ['lom-incl', 'Coluna lombar', 'Inclinação lateral (para a direita)', 'fro', 20, '0 a cerca de 20° para cada lado', a => ({ col: { lum: [0, a] } }), MU.trL, 'O tronco inclina para o lado na cintura. O quadrado do lombo do lado oposto controla a inclinação.', 'l3', 'Z', 'corpo', 'post'],
+  ['lom-incl', 'Coluna lombar', 'Inclinação lateral (para a direita)', 'fro', 20, '0 a cerca de 20° para cada lado', a => ({ col: { lum: [0, a] }, mov: { lado: 'e', omb: { a: 0, b: 0.7 * a } } }), MU.trL, 'O tronco inclina para o lado na cintura. O quadrado do lombo do lado oposto controla a inclinação.', 'l3', 'Z', 'corpo', 'post'],
   ['lom-rot', 'Coluna lombar', 'Rotação (para a direita)', 'tra', 8, '0 a 5–10° para cada lado', a => ({ col: { lum: [0, 0, -a] } }), MU.trR, 'Quase não existe: as facetas lombares ficam no plano sagital e bloqueiam a rotação. Por isso a rotação do tronco vem da torácica e do quadril.', 'l3', 'Y', 'corpo', 'alto'],
   ['pel-ant', 'Pelve (lombopélvica)', 'Anteversão (inclinação anterior)', 'sag', 12, 'cerca de 10–15° a partir do neutro', a => ({ pelve: { ant: a }, col: { lum: [-a] } }), MU.pelAnt, 'A pelve gira para a frente sobre a cabeça dos fêmures e a lombar aumenta a curva para o tronco continuar em pé. É ao mesmo tempo flexão do quadril e extensão da lombar.', 'qua_d', 'X', 'corpo', 'lat'],
   ['pel-ret', 'Pelve (lombopélvica)', 'Retroversão (inclinação posterior)', 'sag', 12, 'cerca de 10–15° a partir do neutro', a => ({ pelve: { ant: -a }, col: { lum: [a] } }), MU.pelRet, 'A pelve gira para trás e a lombar se retifica. É extensão do quadril com flexão da lombar. Exemplo: o "encaixe" do quadril no fim da elevação pélvica.', 'qua_d', 'X', 'corpo', 'lat'],
@@ -1762,7 +2102,7 @@ const PE = (() => {
 const RAIO_PE = { ombro: 0.3, braco: 0.22, antebraco: 0.15, corpo: 0.32, pernas: 0.26, pes: 0.14, cabeca: 0.15, tronco: 0.26 };
 
 /* ---------- corpo inteiro em movimento ---------- */
-const CORES_M = { ag: '#ffb938', sin: '#ff6b8b', est: '#2fd3c6' };
+const CORES_M = { ag: '#f7b84b', sin: '#ff6b8b', est: '#3fd8cb' };
 const ROT_M = { ag: 'Agonistas: fazem o movimento', sin: 'Sinergistas: ajudam o agonista', est: 'Estabilizadores: seguram as articulações' };
 const PL = { s: ['sagital', 'látero-lateral'], f: ['frontal', 'anteroposterior'], t: ['transverso', 'longitudinal'] };
 const ombroAg = { flex: ['Clavicular part of deltoid muscle', 'Clavicular head of pectoralis major muscle', 'Coracobrachialis muscle', 'Long head of biceps brachii'], abd: ['Acromial part of deltoid muscle', 'Supraspinatus muscle'] };
@@ -1772,7 +2112,7 @@ const MOVS = [
   { id: 'flexao-ombro', grupo: 'Membro superior', nome: 'Elevação do braço à frente (flexão do ombro)', quadro: 'ombro', vista: 'lat', dur: 2600,
     gen: t => ({ mov: { flex: 180 * t } }),
     tiles: (t, A) => [['Elevação do braço', 180 * t], ['Glenoumeral', 180 * t - A.phid], ['Escápula (rotação para cima)', A.phid]],
-    rot: (A, mk) => [{ p: mk.cot_d.p, t: 'ombro ' + Math.round(POSE.S.k * 180) + '°', c: '#ffb938' }, { p: mk.acr_d.p, t: 'escápula ' + Math.round(A.phid) + '°', c: '#2fd3c6' }],
+    rot: (A, mk) => [{ p: mk.cot_d.p, t: 'ombro ' + Math.round(POSE.S.k * 180) + '°', c: '#f7b84b' }, { p: mk.acr_d.p, t: 'escápula ' + Math.round(A.phid) + '°', c: '#3fd8cb' }],
     fase: sobe => sobe ? 'Subindo: o deltoide (parte clavicular) e o peitoral maior (parte clavicular) trabalham em ação concêntrica, e o serrátil anterior e o trapézio giram a escápula para cima.' : 'Descendo: os mesmos músculos freiam o braço em ação excêntrica. Sem carga, a gravidade faz o movimento e eles só controlam a velocidade.',
     ag: ombroAg.flex, sin: escap, est: ['Supraspinatus muscle', 'Infraspinatus muscle', 'Teres minor muscle', 'Subscapularis muscle'],
     juntas: [['Glenoumeral', 'Flexão', 's', '0 a cerca de 120°'], ['Escapulotorácica', 'Rotação para cima', 'f', '0 a cerca de 60°'], ['Acromioclavicular e esternoclavicular', 'Elevação e rotação da clavícula', 't', 'acompanham a escápula']],
@@ -1785,7 +2125,7 @@ const MOVS = [
   { id: 'abducao-ombro', grupo: 'Membro superior', nome: 'Abertura lateral do braço (abdução do ombro)', quadro: 'ombro', vista: 'ant', dur: 2600,
     gen: t => ({ mov: { abd: 180 * t } }),
     tiles: (t, A) => [['Abdução', 180 * t], ['Glenoumeral', 180 * t - A.phid], ['Escápula (rotação para cima)', A.phid], ['Rotação lateral do úmero', A.rld]],
-    rot: (A, mk) => [{ p: mk.cot_d.p, t: 'abdução ' + Math.round(POSE.S.k * 180) + '°', c: '#ffb938' }, { p: mk.acr_d.p, t: 'escápula ' + Math.round(A.phid) + '°', c: '#2fd3c6', esq: true }],
+    rot: (A, mk) => [{ p: mk.cot_d.p, t: 'abdução ' + Math.round(POSE.S.k * 180) + '°', c: '#f7b84b' }, { p: mk.acr_d.p, t: 'escápula ' + Math.round(A.phid) + '°', c: '#3fd8cb', esq: true }],
     fase: sobe => sobe ? 'Subindo: deltoide (parte acromial) e supraespinal em ação concêntrica; acima de 90° o úmero gira para fora para o tubérculo maior passar por baixo do acrômio.' : 'Descendo: deltoide e supraespinal em ação excêntrica, controlando a volta do braço.',
     ag: ombroAg.abd, sin: escap, est: ['Infraspinatus muscle', 'Teres minor muscle', 'Subscapularis muscle'],
     juntas: [['Glenoumeral', 'Abdução', 'f', '0 a cerca de 120°'], ['Glenoumeral', 'Rotação lateral (acima de 90°)', 't', 'cerca de 30° a 50°'], ['Escapulotorácica', 'Rotação para cima', 'f', '0 a cerca de 60°']],
@@ -1797,7 +2137,7 @@ const MOVS = [
   { id: 'rosca', grupo: 'Membro superior', nome: 'Flexão do cotovelo (rosca)', quadro: 'braco', vista: 'lat', dur: 2000,
     gen: t => ({ mov: { cot: 145 * t } }),
     tiles: t => [['Flexão do cotovelo', 145 * t]],
-    rot: (A, mk) => [{ p: mk.cot_d.p, t: 'cotovelo ' + Math.round(POSE.S.k * 145) + '°', c: '#ffb938' }],
+    rot: (A, mk) => [{ p: mk.cot_d.p, t: 'cotovelo ' + Math.round(POSE.S.k * 145) + '°', c: '#f7b84b' }],
     fase: sobe => sobe ? 'Subindo: bíceps, braquial e braquiorradial em ação concêntrica. Com halter, o torque externo é máximo com o antebraço na horizontal (perto de 90°).' : 'Descendo: os flexores trabalham em ação excêntrica, freando o antebraço.',
     ag: ['Long head of biceps brachii', 'Short head of biceps brachii', 'Brachialis muscle', 'Brachioradialis muscle'], sin: ['Superficial head of pronator teres', 'Deep head of pronator teres'], est: ['Clavicular part of deltoid muscle', 'Descending part of trapezius muscle', 'Transverse part of trapezius muscle', 'Rhomboid major muscle'],
     juntas: [['Umeroulnar e umerorradial', 'Flexão', 's', '0 a cerca de 145°']],
@@ -1809,7 +2149,7 @@ const MOVS = [
   { id: 'agachamento', grupo: 'Membro inferior e tronco', nome: 'Agachamento livre (braços à frente)', quadro: 'corpo', vista: 'frente', dur: 2600,
     gen: t => ({ mov: { agach: 120 * t, flex: Math.min(90, 160 * t) } }),
     tiles: (t, A) => [['Joelho · flexão', 120 * t], ['Quadril · flexão', (A.t || 0) + (A.u || 0)], ['Tornozelo · dorsiflexão', A.s || 0], ['Tronco · inclinação', A.u || 0]],
-    rot: (A, mk) => [{ p: mk.joe_d.p, t: 'joelho ' + Math.round(POSE.S.k * 120) + '°', c: '#ffb938' }, { p: mk.qua_d.p, t: 'quadril ' + Math.round((A.t || 0) + (A.u || 0)) + '°', c: '#ff6b8b' }, { p: mk.mal_d.p, t: 'tornozelo ' + Math.round(A.s || 0) + '°', c: '#2fd3c6' }],
+    rot: (A, mk) => [{ p: mk.joe_d.p, t: 'joelho ' + Math.round(POSE.S.k * 120) + '°', c: '#f7b84b' }, { p: mk.qua_d.p, t: 'quadril ' + Math.round((A.t || 0) + (A.u || 0)) + '°', c: '#ff6b8b' }, { p: mk.mal_d.p, t: 'tornozelo ' + Math.round(A.s || 0) + '°', c: '#3fd8cb' }],
     fase: sobe => sobe ? 'Descendo: quadríceps, glúteo máximo e adutor magno trabalham em ação excêntrica, freando a descida. O tronco inclina para o centro de massa continuar sobre o meio do pé.' : 'Subindo: os mesmos extensores trabalham em ação concêntrica. Quadril e joelho estendem juntos, sem o quadril subir antes.',
     ag: ['Rectus femoris muscle', 'Vastus lateralis muscle', 'Vastus medialis muscle', 'Vastus intermedius muscle', 'Gluteus maximus muscle', 'Adductor magnus'], sin: ['Soleus muscle', 'Semitendinosus muscle', 'Semimembranosus muscle', 'Long head of biceps femoris'],
     est: ['Iliocostalis lumborum muscle', 'Longissimus thoracis muscle', 'Multifidus lumborum muscle', 'Rectus abdominis muscle', 'External abdominal oblique muscle', 'Internal abdominal oblique muscle', 'Transversus abdominis muscle'],
@@ -1823,7 +2163,7 @@ const MOVS = [
   { id: 'flexao-tronco', grupo: 'Membro inferior e tronco', nome: 'Flexão do tronco (ritmo lombopélvico)', quadro: 'corpo', vista: 'lat', dur: 2800,
     gen: t => { const { th, lf, hip } = lombo(t); return { pelve: { ant: hip }, col: { lum: [lf], torI: [th * 0.1] }, perna: { inclina: -hip * 0.14 } }; },
     tiles: t => { const { th, lf, hip } = lombo(t); return [['Tronco · flexão total', th], ['Coluna lombar', lf], ['Quadril (pelve)', hip]]; },
-    rot: (A, mk) => { const { lf, hip } = lombo(POSE.S.k); return [{ p: mk.l3.p, t: 'lombar ' + Math.round(lf) + '°', c: '#2fd3c6' }, { p: mk.qua_d.p, t: 'quadril ' + Math.round(hip) + '°', c: '#ffb938' }]; },
+    rot: (A, mk) => { const { lf, hip } = lombo(POSE.S.k); return [{ p: mk.l3.p, t: 'lombar ' + Math.round(lf) + '°', c: '#3fd8cb' }, { p: mk.qua_d.p, t: 'quadril ' + Math.round(hip) + '°', c: '#f7b84b' }]; },
     fase: sobe => sobe ? 'Descendo: eretores da espinha, glúteo máximo e isquiotibiais trabalham em ação excêntrica, freando a flexão. A coluna lombar flexiona mais no começo e a pelve gira mais no fim.' : 'Subindo: os extensores do quadril começam a volta girando a pelve; os eretores completam a extensão da coluna.',
     ag: ['Gluteus maximus muscle', 'Semitendinosus muscle', 'Semimembranosus muscle', 'Long head of biceps femoris', 'Adductor magnus'], sin: ['Iliocostalis lumborum muscle', 'Longissimus thoracis muscle', 'Multifidus lumborum muscle', 'Spinalis thoracis muscle'], est: ['Transversus abdominis muscle', 'Internal abdominal oblique muscle', 'Soleus muscle'],
     juntas: [['Coluna lombar', 'Flexão', 's', 'até cerca de 40° a 50°'], ['Quadril (rotação da pelve sobre os fêmures)', 'Flexão', 's', 'até cerca de 70°'], ['Tornozelo', 'Pequena flexão plantar (quadril vai para trás)', 's', 'alguns graus']],
@@ -1836,7 +2176,7 @@ const MOVS = [
   { id: 'panturrilha', grupo: 'Membro inferior e tronco', nome: 'Elevação dos calcanhares (flexão plantar)', quadro: 'pernas', vista: 'lat', dur: 1800,
     gen: t => ({ mov: { calc: 32 * t } }),
     tiles: t => [['Tornozelo · flexão plantar', 32 * t], ['Calcanhar sobe', 32 * t]],
-    rot: (A, mk) => [{ p: mk.mal_d.p, t: 'tornozelo ' + Math.round(POSE.S.k * 32) + '°', c: '#ffb938' }],
+    rot: (A, mk) => [{ p: mk.mal_d.p, t: 'tornozelo ' + Math.round(POSE.S.k * 32) + '°', c: '#f7b84b' }],
     fase: sobe => sobe ? 'Subindo: gastrocnêmio e sóleo em ação concêntrica puxam o calcâneo pelo tendão do calcâneo; o pé vira uma alavanca apoiada na cabeça dos metatarsos.' : 'Descendo: os mesmos músculos trabalham em ação excêntrica até o calcanhar voltar ao chão.',
     ag: ['Medial head of gastrocnemius', 'Lateral head of gastrocnemius', 'Soleus muscle'], sin: ['Tibialis posterior muscle', 'Fibularis longus muscle', 'Fibularis brevis muscle', 'Flexor hallucis longus'], est: [],
     juntas: [['Talocrural (tornozelo)', 'Flexão plantar', 's', '0 a cerca de 45° a 50°'], ['Metatarsofalângicas', 'Extensão (dedos ficam no chão)', 's', 'até cerca de 60°']],
@@ -1895,7 +2235,7 @@ async function mostrarArt(id) {
     PE.atualizar(p, dir, pl[2], RAIO_PE[m.quadro] || 0.25);
     return [{ p, t: `${m.nome.split(' (')[0].toLowerCase()} ${Math.round(POSE.S.k * m.max)}°`, c: pl[2] }];
   };
-  POSE.iniciar({}, [], [], { gen: k => m.gen(k * m.max), rot, todos: true }); PE.mostrar(true);
+  POSE.iniciar({}, [], [], { gen: k => m.gen(k * m.max), rot, todos: true, forma: id }); PE.mostrar(true);
   aplicarVis(); destacar(null);
   const pv = POSE.S.mk[m.piv].p.clone(); if (m.quadro === 'antebraco') pv.y -= 0.06;
   enquadrarP(m.quadro, m.vista, /^(pes|antebraco|braco|cabeca)$/.test(m.quadro) ? pv : null);
@@ -1935,7 +2275,7 @@ async function mostrarMov(id) {
   await peleProntaToast(); limparDesvio(); movAtivo = m;
   colorir({ ag: m.ag, sin: m.sin, est: m.est }, CORES_M); isolado = null; filtroInsercao = null;
   if (!visCamada.musculos) { visCamada.musculos = true; document.querySelector('[data-c=musculos]').classList.add('on'); }
-  POSE.iniciar({}, [], [], { gen: m.gen, rot: m.rot, todos: true }); aplicarVis(); destacar(null); enquadrarP(m.quadro, m.vista);
+  POSE.iniciar({}, [], [], { gen: m.gen, rot: m.rot, todos: true, forma: 'mov-' + m.id }); aplicarVis(); destacar(null); enquadrarP(m.quadro, m.vista);
   const lista = g => m[g].length ? `<div class="pleg"><b style="color:${CORES_M[g]}"><i style="background:${CORES_M[g]}"></i>${ROT_M[g]}</b><span>${m[g].map(b => esc(nomePt(b))).join(' · ')}</span></div>` : '';
   painelP(m.nome, `<span class="tag">movimento</span>${esc(m.grupo)}`, `
     <div class="acoes" style="margin:0 0 8px"><button id="bVoltaM">← Movimentos</button></div>
@@ -2171,7 +2511,7 @@ function defMarcha(f) {
   // o tórax gira ao contrário da pelve e a cabeça continua olhando à frente; o tronco compensa a queda da pelve
   return { mov: { L }, pelve: { ant: pA, obl: pO, rot: pR }, col: { lum: [-pA, -pO * 0.9, -0.34 * pR], torI: [0, 0, -0.68 * pR], torS: [0, 0, -0.68 * pR], cerI: [0, 0, 0.35 * pR], cerS: [0, 0, 0.35 * pR] } };
 }
-const TIPO_C = { con: ['#ffb938', 'concêntrica'], exc: ['#ff6b8b', 'excêntrica'], iso: ['#2fd3c6', 'isométrica'] };
+const TIPO_C = { con: ['#f7b84b', 'concêntrica'], exc: ['#ff6b8b', 'excêntrica'], iso: ['#3fd8cb', 'isométrica'] };
 const FASES_M = [
   { id: 'ci', n: 'Contato inicial', a: 0, b: 2, apoio: 'Apoio · duplo apoio', obj: 'Começar o apoio com o calcanhar, já preparando o rolamento do pé.',
     ang: ['Quadril ~30° de flexão', 'Joelho quase estendido (0–5°)', 'Tornozelo neutro (0°)'],
@@ -2204,19 +2544,19 @@ function graficoMarcha() {   // curvas sagitais do quadril, joelho e tornozelo c
   const linha = (pts, cor) => `<path d="${Array.from({ length: 101 }, (_, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(curva(pts, i)).toFixed(1)}`).join('')}" fill="none" stroke="${cor}" stroke-width="2"/>`;
   return `<svg id="mGraf" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
     ${FASES_M.map((f, i) => `<rect x="${x(f.a)}" y="8" width="${x(f.b) - x(f.a)}" height="${H - 26}" fill="${i % 2 ? '#ffffff07' : '#ffffff0d'}"/>`).join('')}
-    <line x1="${x(62)}" x2="${x(62)}" y1="8" y2="${H - 18}" stroke="#7480a0" stroke-dasharray="3 3"/>
-    ${[60, 30, 0, -20].map(v => `<line x1="30" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="#263153"/><text x="4" y="${y(v) + 4}" fill="#7480a0" font-size="10">${v}°</text>`).join('')}
-    ${linha(CURVAS_M.qF, '#ffb938')}${linha(CURVAS_M.joe, '#2fd3c6')}${linha(CURVAS_M.df, '#ff6b8b')}
-    <text x="${x(28)}" y="${H - 4}" fill="#aeb7cf" font-size="10" text-anchor="middle">apoio (0–62%)</text><text x="${x(81)}" y="${H - 4}" fill="#aeb7cf" font-size="10" text-anchor="middle">balanço (62–100%)</text>
+    <line x1="${x(62)}" x2="${x(62)}" y1="8" y2="${H - 18}" stroke="#939dba" stroke-dasharray="3 3"/>
+    ${[60, 30, 0, -20].map(v => `<line x1="30" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="#2e3a66"/><text x="4" y="${y(v) + 4}" fill="#939dba" font-size="10">${v}°</text>`).join('')}
+    ${linha(CURVAS_M.qF, '#f7b84b')}${linha(CURVAS_M.joe, '#3fd8cb')}${linha(CURVAS_M.df, '#ff6b8b')}
+    <text x="${x(28)}" y="${H - 4}" fill="#c0c8dc" font-size="10" text-anchor="middle">apoio (0–62%)</text><text x="${x(81)}" y="${H - 4}" fill="#c0c8dc" font-size="10" text-anchor="middle">balanço (62–100%)</text>
     <line id="mCur" x1="30" x2="30" y1="8" y2="${H - 18}" stroke="#fff" stroke-width="1.5"/></svg>
-    <div class="leg"><span><i style="background:#ffb938"></i>Quadril (flexão +)</span><span><i style="background:#2fd3c6"></i>Joelho (flexão +)</span><span><i style="background:#ff6b8b"></i>Tornozelo (dorsiflexão +)</span></div>`;
+    <div class="leg"><span><i style="background:#f7b84b"></i>Quadril (flexão +)</span><span><i style="background:#3fd8cb"></i>Joelho (flexão +)</span><span><i style="background:#ff6b8b"></i>Tornozelo (dorsiflexão +)</span></div>`;
 }
 let marchaVel = 2.4, marchaFase = null;
 async function mostrarMarcha() {
   await peleProntaToast(); limparDesvio(); movAtivo = { id: 'marcha' }; isolado = null; filtroInsercao = null; marchaFase = null;
   if (!visCamada.musculos) { visCamada.musculos = true; document.querySelector('[data-c=musculos]').classList.add('on'); }
   const rot = (A, mk) => {
-    const L = A.Ld || {}; return [{ p: mk.qua_d.p, t: 'quadril ' + fmtL(L.qF || 0), c: '#ffb938' }, { p: mk.joe_d.p, t: 'joelho ' + Math.round(L.joe || 0) + '°', c: '#2fd3c6' }, { p: mk.mal_d.p, t: 'tornozelo ' + fmtL(L.df || 0), c: '#ff6b8b' }];
+    const L = A.Ld || {}; return [{ p: mk.qua_d.p, t: 'quadril ' + fmtL(L.qF || 0), c: '#f7b84b' }, { p: mk.joe_d.p, t: 'joelho ' + Math.round(L.joe || 0) + '°', c: '#3fd8cb' }, { p: mk.mal_d.p, t: 'tornozelo ' + fmtL(L.df || 0), c: '#ff6b8b' }];
   };
   POSE.iniciar({}, [], [], { gen: defMarcha, rot, todos: true }); aplicarVis(); destacar(null); PE.mostrar(false);
   enquadrarP('corpo', 'lat');
@@ -2301,7 +2641,7 @@ const JS = {
   ese: { n: 'Escápula · elevação e depressão', cor: '#ffa94d', pos: ['elev', 'elevadores da escápula (trapézio superior e levantador)'], neg: ['dep', 'depressores da escápula (trapézio inferior e peitoral menor)'], lado: 'lado' },
   esp: { n: 'Escápula · protração e retração', cor: '#69db7c', pos: ['ret', 'retratores da escápula (trapézio médio e romboides)'], neg: ['pro', 'protratores da escápula (serrátil anterior e peitoral menor)'], lado: 'lado' },
   esr: { n: 'Escápula · rotação', cor: '#da77f2', pos: ['rb', 'rotadores para baixo (romboides, peitoral menor e levantador)'], neg: ['rc', 'rotadores para cima (serrátil anterior e trapézio)'], lado: 'lado' },
-  cot: { n: 'Cotovelo', cor: '#2fd3c6', pos: ['flex', 'flexores do cotovelo (bíceps, braquial e braquiorradial)'], neg: ['ext', 'extensores do cotovelo (tríceps)'], lado: 'braço' },
+  cot: { n: 'Cotovelo', cor: '#3fd8cb', pos: ['flex', 'flexores do cotovelo (bíceps, braquial e braquiorradial)'], neg: ['ext', 'extensores do cotovelo (tríceps)'], lado: 'braço' },
 };
 const ANG_POS = { qua: 'flex', joe: 'flex', tor: 'df', lom: 'flex', omb: 'flex', cot: 'flex', oma: 'abd', ese: 'elev', esp: 'ret', esr: 'rb' };   // sentido em que cada ângulo cresce
 const rPat = a => 0.047 - 0.012 * lim((a.joe - 45) / 75, 0, 1);   // braço de momento do tendão patelar: maior entre 20° e 60°
@@ -2790,7 +3130,7 @@ function simPrepararG() {
   px.add(SIM.pxReta, SIM.pxTri, SIM.pxPolia, SIM.pxAssento, SIM.pxRolo);
   SIM.linhaM = linha('#ffd43b', true, 0.75);
   SIM.banco = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1, 0.34), estofo); SIM.banco.visible = false; g.add(SIM.banco);   // banco da elevação pélvica (altura ajustada a cada quadro)
-  const cmM = new THREE.MeshBasicMaterial({ color: '#2fd3c6', depthTest: false, transparent: true, opacity: 0.9 });
+  const cmM = new THREE.MeshBasicMaterial({ color: '#3fd8cb', depthTest: false, transparent: true, opacity: 0.9 });
   SIM.cm = new THREE.Mesh(new THREE.RingGeometry(0.016, 0.026, 28).rotateX(-Math.PI / 2), cmM); SIM.cm.renderOrder = 23; g.add(SIM.cm);
   return g;
 }
@@ -2855,7 +3195,7 @@ function simRotulos(m) {
 // ----- cores dos músculos pelo esforço (mapa de calor) -----
 const CALOR = [[0, '#33415c'], [0.25, '#ffd43b'], [0.55, '#ff8a3d'], [0.85, '#ff3b5c'], [1, '#ff1744']].map(([t, c]) => [t, new THREE.Color(c)]);
 const calor = (p, out = new THREE.Color()) => { const t = lim(p / 100, 0, 1); for (let i = 1; i < CALOR.length; i++) if (t <= CALOR[i][0]) { const [a, ca] = CALOR[i - 1], [b, cb] = CALOR[i]; return out.copy(ca).lerp(cb, (t - a) / (b - a)); } return out.copy(CALOR[CALOR.length - 1][1]); };
-const NEUTRO_S = new THREE.Color('#5d5560'), EST_S = new THREE.Color('#2fd3c6');
+const NEUTRO_S = new THREE.Color('#5d5560'), EST_S = new THREE.Color('#3fd8cb');
 function simCorPrep(ex) {   // guarda as malhas de cada unidade e apaga os outros músculos
   const porB = {}; for (const [n, e] of Object.entries(E)) if (e.c === 'musculos' && MESH[n]) (porB[e.b] = porB[e.b] || []).push(n);
   for (const [n, m] of Object.entries(MESH)) if (m.userData.camada === 'musculos') { if (!m.userData.cor0) m.userData.cor0 = m.material.color.clone(); m.material.color.copy(NEUTRO_S); }
@@ -2908,7 +3248,7 @@ function simGraf() {
   else { const top = ex.un.slice().sort((a, b) => Math.max(...T.map(r => Math.abs(r.comp[b]))) - Math.max(...T.map(r => Math.abs(r.comp[a])))).slice(0, 5); series = top.map(id => [US[id].cor, T.map(r => r.comp[id]), US[id].n]); }
   const vals = series.flatMap(s => s[1]), mx = Math.max(modo === 'comp' ? 1 : 10, ...vals) * 1.08, mn = Math.min(0, ...vals) * 1.08;
   const pl = 34, pr = 8, pt = 10, pb = 22, W = w - pl - pr, H = h - pt - pb, X = i => pl + i / 40 * W, Y = v => pt + H - (v - mn) / (mx - mn) * H;
-  x.font = '10px Instrument Sans, sans-serif'; x.fillStyle = '#73839a'; x.strokeStyle = '#243344'; x.lineWidth = 1;
+  x.font = '10px Instrument Sans, sans-serif'; x.fillStyle = '#939dba'; x.strokeStyle = '#243344'; x.lineWidth = 1;
   for (const i of [0, 10, 20, 30, 40]) { x.beginPath(); x.moveTo(X(i), pt); x.lineTo(X(i), pt + H); x.stroke(); x.textAlign = 'center'; x.fillText(Math.round(T[i].x) + '°', X(i), h - 6); }
   x.beginPath(); x.moveTo(pl, Y(0)); x.lineTo(pl + W, Y(0)); x.stroke();
   x.textAlign = 'right'; x.fillText(f1(mx / 1.08, 0), pl - 4, Y(mx / 1.08) + 3); x.fillText('0', pl - 4, Y(0) + 3); if (mn < 0) x.fillText(f1(mn / 1.08, 0), pl - 4, Y(mn / 1.08) + 3);
@@ -2920,7 +3260,7 @@ function simGraf() {
       const px = X(bi), py = Y(Math.abs(TT[bi].tau[jm])); x.fillStyle = cor; x.beginPath(); x.arc(px, py, 4, 0, 7); x.fill();
       x.font = '700 10px Instrument Sans, sans-serif'; x.textAlign = px > pl + W * 0.7 ? 'right' : 'left'; x.fillText(`${nm}: mais difícil`, px + (px > pl + W * 0.7 ? -6 : 6), nm === 'A' ? py - 5 : py + 12); });
   }
-  const kx = X(lim(POSE.S.k, 0, 1) * 40); x.strokeStyle = '#2fd3c6'; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(kx, pt); x.lineTo(kx, pt + H); x.stroke(); x.setLineDash([]);
+  const kx = X(lim(POSE.S.k, 0, 1) * 40); x.strokeStyle = '#3fd8cb'; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(kx, pt); x.lineTo(kx, pt + H); x.stroke(); x.setLineDash([]);
   const leg = $('smGl'); if (leg) { const html = series.filter(sr => sr[2]).map(([c, , n]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('') + (modo === 'tor' && ab ? `<span><b style="color:${COR_A}">A</b> linha contínua · <b style="color:${COR_B}">B</b> tracejada</span>` : SIM.cmp ? `<span>versão <b style="color:${SIM.lado === 'A' ? COR_A : COR_B}">${SIM.lado}</b></span>` : '') + `<span>${modo === 'tor' ? 'N·m' : modo === 'esf' ? '% da força máxima estimada' : 'cm em relação à posição anatômica (+ alongado, − encurtado)'} × ${ex.x[0]}</span>`; if (leg.innerHTML !== html) leg.innerHTML = html; }
 }
 // comparações prontas: duas versões do mesmo exercício, com os números de cada uma
@@ -2964,8 +3304,8 @@ const COMP_S = [
 ];
 function simPico(T, j) { let b = T[0]; for (const r of T) if (Math.abs(r.tau[j]) > Math.abs(b.tau[j])) b = r; return b; }
 // estilos da comparação A × B: ficam aqui, junto do código, para nunca ficarem fora de sincronia com uma página em cache
-{ const st = document.createElement('style'); st.textContent = '.smcmp-h{display:flex;align-items:center;justify-content:space-between;gap:8px}.smx{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);color:var(--ink3);flex:none}.smab{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.smab button{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:7px 9px;background:var(--bg2);font-size:12.5px;line-height:1.25;color:var(--ink2)}.smab button i{font-style:normal;font-weight:800;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;color:#0b1020;background:var(--c)}.smab button.on{border-color:var(--c);color:var(--ink);box-shadow:inset 0 0 0 1px var(--c)}.smab-d{display:block;font-size:11.5px;color:var(--ink3);margin:6px 0 2px;line-height:1.4}.smfig{margin-top:6px}.smfig canvas{width:100%;height:240px;display:block;background:#0b1224;border:1px solid var(--line);border-radius:12px}.smfig-m{align-items:center}.smfig-m button{padding:4px 9px;font-size:11.5px}.smfig-m span{font-size:11px;color:var(--ink3);margin-left:auto}html.cel .smfig canvas{height:200px}html.cel .smfig-m button{padding:6px 10px;font-size:12px}.smbar{margin:8px 0}.smbar-t{display:flex;justify-content:space-between;font-size:13px}.smbar-t i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}.smbar-t b{font-size:12px}.smbar-l{display:grid;grid-template-columns:14px 1fr 64px;align-items:center;gap:6px;margin-top:3px}.smbar-l em{font-style:normal;font-weight:800;font-size:11px}.smbar-l>div{height:7px;background:var(--bg2);border-radius:4px;overflow:hidden}.smbar-l>div i{display:block;height:100%;border-radius:4px}.smbar-l small{font-size:11.5px;color:var(--ink2);text-align:right}.smnova{display:block;width:100%;text-align:left;margin-top:10px;border:1px dashed #ffb93888;border-radius:14px;padding:10px 12px;background:#ffb9380d}.smnova b{display:block;font-size:14px;color:var(--ac)}.smnova small{font-size:12px;color:var(--ink3)}'; document.head.appendChild(st); }
-const COR_A = '#ffb938', COR_B = '#2fd3c6', ORD_S = ['agachamento', 'terra', 'stiff', 'bomdia', 'pelvica', 'remada', 'puxada'];
+{ const st = document.createElement('style'); st.textContent = '.smcmp-h{display:flex;align-items:center;justify-content:space-between;gap:8px}.smx{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);color:var(--ink3);flex:none}.smab{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.smab button{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:7px 9px;background:var(--bg2);font-size:12.5px;line-height:1.25;color:var(--ink2)}.smab button i{font-style:normal;font-weight:800;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;color:#0b1020;background:var(--c)}.smab button.on{border-color:var(--c);color:var(--ink);box-shadow:inset 0 0 0 1px var(--c)}.smab-d{display:block;font-size:11.5px;color:var(--ink3);margin:6px 0 2px;line-height:1.4}.smfig{margin-top:6px}.smfig canvas{width:100%;height:240px;display:block;background:#0b1224;border:1px solid var(--line);border-radius:12px}.smfig-m{align-items:center}.smfig-m button{padding:4px 9px;font-size:11.5px}.smfig-m span{font-size:11px;color:var(--ink3);margin-left:auto}html.cel .smfig canvas{height:200px}html.cel .smfig-m button{padding:6px 10px;font-size:12px}.smbar{margin:8px 0}.smbar-t{display:flex;justify-content:space-between;font-size:13px}.smbar-t i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}.smbar-t b{font-size:12px}.smbar-l{display:grid;grid-template-columns:14px 1fr 64px;align-items:center;gap:6px;margin-top:3px}.smbar-l em{font-style:normal;font-weight:800;font-size:11px}.smbar-l>div{height:7px;background:var(--bg2);border-radius:4px;overflow:hidden}.smbar-l>div i{display:block;height:100%;border-radius:4px}.smbar-l small{font-size:11.5px;color:var(--ink2);text-align:right}.smnova{display:block;width:100%;text-align:left;margin-top:10px;border:1px dashed #f7b84b88;border-radius:14px;padding:10px 12px;background:#f7b84b0d}.smnova b{display:block;font-size:14px;color:var(--ac)}.smnova small{font-size:12px;color:var(--ink3)}'; document.head.appendChild(st); }
+const COR_A = '#f7b84b', COR_B = '#3fd8cb', ORD_S = ['agachamento', 'terra', 'stiff', 'bomdia', 'pelvica', 'remada', 'puxada'];
 const simAbModo = ex => SIM.abModo || (CEL() || ex.semCM ? 'sob' : 'lado');   // no celular e nos exercícios deitados, as duas figuras sobrepostas ficam maiores
 function simDescr(ex, op, base) {   // o que muda numa versão em relação à outra (para os nomes da comparação montada pelo aluno)
   const out = [], v = ex.vars.find(x => x[0] === op[ex.chave]);
@@ -2979,10 +3319,10 @@ function simCompHTML() {
   const c = SIM.cmp; if (!c) return '';
   const ex = EX_S[c.ex], ta = SIM.tabA, tb = SIM.tabB, [na, nb] = simNomes();
   const linhas = ex.jun.map(j => { const a = Math.abs(simPico(ta, j).tau[j]), b = Math.abs(simPico(tb, j).tau[j]), dif = a > 1 ? (b - a) / a * 100 : 0;
-    return `<tr><td><span class="dot" style="background:${JS[j].cor}"></span>${(ex.jn && ex.jn[j]) || JS[j].n}</td><td>${f1(a, 0)}</td><td>${f1(b, 0)}</td><td style="color:${Math.abs(dif) < 5 ? 'var(--ink3)' : dif > 0 ? '#ff8a3d' : '#2fd3c6'}">${Math.abs(dif) < 5 ? '≈' : (dif > 0 ? '+' : '') + Math.round(dif) + '%'}</td></tr>`; }).join('');
+    return `<tr><td><span class="dot" style="background:${JS[j].cor}"></span>${(ex.jn && ex.jn[j]) || JS[j].n}</td><td>${f1(a, 0)}</td><td>${f1(b, 0)}</td><td style="color:${Math.abs(dif) < 5 ? 'var(--ink3)' : dif > 0 ? '#ff8a3d' : '#3fd8cb'}">${Math.abs(dif) < 5 ? '≈' : (dif > 0 ? '+' : '') + Math.round(dif) + '%'}</td></tr>`; }).join('');
   const pk = (T, id) => Math.max(...T.map(r => Math.min(r.ef[id].p, 100)));
   const mus = ex.un.map(id => [id, pk(ta, id), pk(tb, id)]).filter(([, a, b]) => Math.max(a, b) >= 5).sort((x, y) => Math.abs(y[2] - y[1]) - Math.abs(x[2] - x[1])).slice(0, 4)
-    .map(([id, a, b]) => `<tr><td>${esc(US[id].n)}</td><td>${Math.round(a)}%</td><td>${Math.round(b)}%</td><td style="color:${Math.abs(b - a) < 3 ? 'var(--ink3)' : b > a ? '#ff8a3d' : '#2fd3c6'}">${Math.abs(b - a) < 3 ? '≈' : (b > a ? '+' : '') + Math.round(b - a) + ' pts'}</td></tr>`).join('');
+    .map(([id, a, b]) => `<tr><td>${esc(US[id].n)}</td><td>${Math.round(a)}%</td><td>${Math.round(b)}%</td><td style="color:${Math.abs(b - a) < 3 ? 'var(--ink3)' : b > a ? '#ff8a3d' : '#3fd8cb'}">${Math.abs(b - a) < 3 ? '≈' : (b > a ? '+' : '') + Math.round(b - a) + ' pts'}</td></tr>`).join('');
   const modo = simAbModo(ex);
   if (c.own && SIM.mudou !== true) return `<div class="smcmp"><div class="smcmp-h"><b>${esc(c.t)}</b><button data-m="sairCmp" class="smx" aria-label="Fechar a comparação">✕</button></div>
     <div class="smab" id="smAB"><button data-ab="A" class="${SIM.lado === 'A' ? 'on' : ''}" style="--c:${COR_A}"><i>A</i><span>${esc(na)}</span></button><button data-ab="B" class="${SIM.lado === 'B' ? 'on' : ''}" style="--c:${COR_B}"><i>B</i><span>${esc(nb)}</span></button></div>
@@ -3041,7 +3381,7 @@ function simAB2() {   // as duas versões desenhadas de lado, na mesma fase do m
   const el = $('smABt'); if (!el) return;
   el.innerHTML = ex.jun.map(j => { const a = Math.abs(_tauI(SIM.tabA, k, j)), b = Math.abs(_tauI(SIM.tabB, k, j)), dif = (b - a) / Math.max(a, 1e-6) * 100, J = JS[j], peq = a < 0.15 * mxT;
     const txt = Math.abs(b - a) < 3 || (!peq && Math.abs(dif) < 5) ? 'B ≈ A' : peq ? `B ${b > a ? '+' : '−'}${f1(Math.abs(b - a), 0)} N·m` : `B ${dif > 0 ? '+' : ''}${Math.round(dif)}%`;
-    return `<div class="smbar"><div class="smbar-t"><span><i style="background:${J.cor}"></i>${(ex.jn && ex.jn[j]) || J.n}</span><b style="color:${txt === 'B ≈ A' ? 'var(--ink3)' : b > a ? '#ff8a3d' : '#2fd3c6'}">${txt}</b></div>
+    return `<div class="smbar"><div class="smbar-t"><span><i style="background:${J.cor}"></i>${(ex.jn && ex.jn[j]) || J.n}</span><b style="color:${txt === 'B ≈ A' ? 'var(--ink3)' : b > a ? '#ff8a3d' : '#3fd8cb'}">${txt}</b></div>
       <div class="smbar-l"><em style="color:${COR_A}">A</em><div><i style="width:${a / mxT * 100}%;background:${COR_A}"></i></div><small>${f1(a, 0)} N·m</small></div>
       <div class="smbar-l"><em style="color:${COR_B}">B</em><div><i style="width:${b / mxT * 100}%;background:${COR_B}"></i></div><small>${f1(b, 0)} N·m</small></div></div>`; }).join('');
 }
@@ -3092,17 +3432,17 @@ function simPainel() {
     <h3>Torque em cada articulação</h3><div id="smT"></div>
     ${ex.junE ? '<h3>Escápula <small style="font-weight:500;text-transform:none;letter-spacing:0">· estimativa aproximada</small></h3><div id="smTe"></div>' : ''}
     <h3>Esforço dos músculos</h3>
-    <div class="leg" style="margin:2px 0 4px"><span><i style="background:linear-gradient(90deg,#33415c,#ffd43b,#ff8a3d,#ff3b5c);width:46px"></i>pouco → muito esforço</span>${ex.est.length ? '<span><i style="background:#2fd3c6"></i>estabilizadores</span>' : ''}</div>
+    <div class="leg" style="margin:2px 0 4px"><span><i style="background:linear-gradient(90deg,#33415c,#ffd43b,#ff8a3d,#ff3b5c);width:46px"></i>pouco → muito esforço</span>${ex.est.length ? '<span><i style="background:#3fd8cb"></i>estabilizadores</span>' : ''}</div>
     <div id="smE"></div>
-    ${ex.est.length ? `<div class="pleg"><b style="color:#2fd3c6"><i style="background:#2fd3c6"></i>Estabilizadores</b><span>${esc(ex.estT)}</span></div>` : ''}
+    ${ex.est.length ? `<div class="pleg"><b style="color:#3fd8cb"><i style="background:#3fd8cb"></i>Estabilizadores</b><span>${esc(ex.estT)}</span></div>` : ''}
     <h3>Ao longo do movimento</h3>
     <div class="abas" id="smGa"><button data-g="tor" class="${SIM.graf === 'tor' ? 'on' : ''}">Torque</button><button data-g="esf" class="${SIM.graf === 'esf' ? 'on' : ''}">Esforço</button><button data-g="comp" class="${SIM.graf === 'comp' ? 'on' : ''}">Comprimento</button></div>
     <div class="leg" id="smGl"></div>
     <canvas id="smG" style="width:100%;height:180px;display:block;margin-top:6px"></canvas>
-    <h3>Comparações prontas</h3><div class="lista">${COMP_S.map((c, i) => c.ex === SIM.ex ? `<button data-cmp="${i}"><i style="background:#ffb938"></i><span class="lnome">${esc(c.t)}</span><span class="pl" style="color:#ffb938">ver no simulador</span></button>` : '').join('')}</div>
+    <h3>Comparações prontas</h3><div class="lista">${COMP_S.map((c, i) => c.ex === SIM.ex ? `<button data-cmp="${i}"><i style="background:#f7b84b"></i><span class="lnome">${esc(c.t)}</span><span class="pl" style="color:#f7b84b">ver no simulador</span></button>` : '').join('')}</div>
     <h3>Como ler</h3>
     ${ex.ler || `    <p>No modelo, a <b style="color:#ffd43b">linha amarela</b> desce da barra até o chão. Cada articulação tem uma <b>alavanca colorida</b>: a linha horizontal vai da articulação até a linha vertical do peso que está acima dela (corpo e barra). O comprimento dessa linha é o <b>braço de momento</b>, e peso × braço de momento é o <b>torque</b> que os músculos precisam vencer.</p>
-    <p>O <b style="color:#2fd3c6">anel verde-água</b> no chão marca o centro de massa do corpo com a barra. Para ficar em equilíbrio, ele precisa ficar sobre o meio do pé.</p>`}
+    <p>O <b style="color:#3fd8cb">anel verde-água</b> no chão marca o centro de massa do corpo com a barra. Para ficar em equilíbrio, ele precisa ficar sobre o meio do pé.</p>`}
     <p><b>Esforço:</b> o torque de cada articulação é dividido entre os músculos que podem vencê-lo, de acordo com o tamanho (área de secção) e o braço de momento de cada um. A porcentagem é a força estimada em relação à força máxima daquele músculo. As cores no modelo seguem a mesma escala.</p>
     <p><b>Comprimento:</b> mostra se o músculo está alongado ou encurtado em relação à posição anatômica. Músculos que cruzam duas articulações (isquiotibiais, reto femoral e gastrocnêmio) podem mudar pouco de comprimento, porque uma articulação alonga e a outra encurta.</p>
     <div class="aviso">Estimativa didática, não é medida de laboratório: modelo quase estático (sem aceleração) no plano sagital, com o corpo dividido em segmentos rígidos, massas e centros de massa pelas proporções de Winter, braços de momento médios da literatura e força máxima de cada músculo ajustada para o torque máximo típico de cada grupo num adulto treinado (corrigido pela massa corporal). Não inclui co-contração, tendões, ligamentos nem a pressão dentro do abdômen. Na remada, o tronco fica parado no ângulo escolhido, o antebraço fica quase na vertical, a canela fica quase vertical e o quadril se ajusta para o centro de massa continuar sobre o meio do pé.${ex.aviso ? ' ' + esc(ex.aviso) : ''}</div>
@@ -3321,7 +3661,7 @@ function tecCartao() {
 // ---- ilustrações ----
 const SVGT = (h, corpo, leg) => `<figure class="tfig"><svg viewBox="0 0 360 ${h}" role="img" aria-label="${esc(leg || '')}" font-family="Instrument Sans, system-ui, sans-serif">${corpo}</svg>${leg ? `<figcaption>${leg}</figcaption>` : ''}</figure>`;
 const tx = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.fs || 10.5}" fill="${o.c || '#c9d2e3'}" text-anchor="${o.a || 'middle'}" font-weight="${o.w || 600}">${s}</text>`;
-const seta = (x1, y1, x2, y2, c = '#7f8db0') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="1.6"/><path d="M${x2},${y2} l-6,-3.5 v7z" fill="${c}" transform="rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI} ${x2} ${y2})"/>`;
+const seta = (x1, y1, x2, y2, c = '#939dba') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="1.6"/><path d="M${x2},${y2} l-6,-3.5 v7z" fill="${c}" transform="rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI} ${x2} ${y2})"/>`;
 const onda = (x, y0, y1, a, fase, k = 0.32) => { let d = ''; for (let y = y0; y <= y1; y += 2) d += (y === y0 ? 'M' : 'L') + (x + a * Math.sin(y * k + fase)).toFixed(1) + ',' + y; return d; };
 let _sr = 7; const rnd = () => ((_sr = (_sr * 16807) % 2147483647) / 2147483647);
 const FIG_T = {
@@ -3331,14 +3671,14 @@ const FIG_T = {
     s += `<rect x="100" y="40" width="16" height="100" rx="8" fill="${ou}"/>` + Array.from({ length: 12 }, (_, i) => `<rect x="100" y="${44 + i * 8}" width="16" height="3.2" fill="${ou2}"/>`).join('');
     s += [-12, -6, 0, 6, 12].map(dx => `<path d="${onda(180 + dx, 40, 140, 2.2, dx, 0.5)}" fill="none" stroke="${ou}" stroke-width="5" stroke-linecap="round"/>`).join('');
     _sr = 11; let pts = ''; for (let i = 0; i < 46; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 25; pts += `<circle cx="${(252 + r * Math.cos(a)).toFixed(1)}" cy="${(90 + r * Math.sin(a)).toFixed(1)}" r="2.3" fill="${ou2}"/>`; }
-    s += `<circle cx="252" cy="90" r="30" fill="#fff1cf"/>${pts}<circle cx="252" cy="90" r="30" fill="none" stroke="#2fd3c6" stroke-width="2.4"/>`;
+    s += `<circle cx="252" cy="90" r="30" fill="#fff1cf"/>${pts}<circle cx="252" cy="90" r="30" fill="none" stroke="#3fd8cb" stroke-width="2.4"/>`;
     s += `<circle cx="324" cy="90" r="36" fill="#fff1cf" stroke="#ff8fa3" stroke-width="3"/><circle cx="324" cy="90" r="41" fill="none" stroke="#ff8fa3" stroke-width="1.5" stroke-dasharray="3 3"/>`;
-    for (const [dx, dy] of [[0, 0], [-15, -15], [15, -15], [-19, 7], [19, 7], [-6, 21], [9, 21]]) { s += `<circle cx="${324 + dx}" cy="${90 + dy}" r="8.6" fill="#ffe6ad" stroke="#2fd3c6" stroke-width="1.4"/>`; for (let i = 0; i < 4; i++) s += `<circle cx="${(324 + dx + (i % 2 ? 2.6 : -2.6)).toFixed(1)}" cy="${(90 + dy + (i < 2 ? -2.6 : 2.6)).toFixed(1)}" r="1.5" fill="${ou2}"/>`; }
+    for (const [dx, dy] of [[0, 0], [-15, -15], [15, -15], [-19, 7], [19, 7], [-6, 21], [9, 21]]) { s += `<circle cx="${324 + dx}" cy="${90 + dy}" r="8.6" fill="#ffe6ad" stroke="#3fd8cb" stroke-width="1.4"/>`; for (let i = 0; i < 4; i++) s += `<circle cx="${(324 + dx + (i % 2 ? 2.6 : -2.6)).toFixed(1)}" cy="${(90 + dy + (i < 2 ? -2.6 : 2.6)).toFixed(1)}" r="1.5" fill="${ou2}"/>`; }
     for (let i = 0; i < 4; i++) s += seta(xs[i] + (i === 3 ? 33 : 17), 90, xs[i + 1] - (i === 3 ? 43 : 34), 90);
     const nomes = ['Molécula de colágeno', 'Fibrila', 'Fibra', 'Fascículo', 'Tendão'], esc_ = ['nanômetros', 'nanômetros', 'micrômetros', 'décimos de mm', 'milímetros'];
-    xs.forEach((x0, i) => { const x = i === 0 ? x0 + 7 : x0; s += tx(x, 168, nomes[i].split(' ')[0], { c: '#f2f4fa', w: 700, fs: 11 }); if (i === 0) s += tx(x, 180, 'de colágeno', { c: '#f2f4fa', w: 700, fs: 10.5 }); s += tx(x, i === 0 ? 193 : 181, esc_[i], { c: '#7f8db0', fs: 9.5, w: 500 }); });
-    s += tx(252, 214, 'endotendão', { c: '#2fd3c6', fs: 10 }) + tx(324, 214, 'epitendão', { c: '#ff8fa3', fs: 10 }) + tx(324, 226, 'e paratendão', { c: '#ff8fa3', fs: 10 });
-    s += tx(43, 214, 'tripla hélice', { c: '#7f8db0', fs: 10 }) + tx(108, 214, 'com estrias', { c: '#7f8db0', fs: 10 }) + tx(180, 214, 'ondulada', { c: '#7f8db0', fs: 10 });
+    xs.forEach((x0, i) => { const x = i === 0 ? x0 + 7 : x0; s += tx(x, 168, nomes[i].split(' ')[0], { c: '#f3f5fb', w: 700, fs: 11 }); if (i === 0) s += tx(x, 180, 'de colágeno', { c: '#f3f5fb', w: 700, fs: 10.5 }); s += tx(x, i === 0 ? 193 : 181, esc_[i], { c: '#939dba', fs: 9.5, w: 500 }); });
+    s += tx(252, 214, 'endotendão', { c: '#3fd8cb', fs: 10 }) + tx(324, 214, 'epitendão', { c: '#ff8fa3', fs: 10 }) + tx(324, 226, 'e paratendão', { c: '#ff8fa3', fs: 10 });
+    s += tx(43, 214, 'tripla hélice', { c: '#939dba', fs: 10 }) + tx(108, 214, 'com estrias', { c: '#939dba', fs: 10 }) + tx(180, 214, 'ondulada', { c: '#939dba', fs: 10 });
     s = `<g transform="translate(-7,0)">${s}</g>`;
     return SVGT(234, s, 'Cada nível junta muitas unidades do nível anterior. As cores das membranas mostram onde fica cada envoltório.');
   },
@@ -3349,24 +3689,24 @@ const FIG_T = {
     s += `<rect x="150" y="66" width="128" height="44" fill="#f2c879"/>`;
     for (let y = 70; y < 108; y += 6) s += `<path d="${Array.from({ length: 33 }, (_, i) => (i ? 'L' : 'M') + (154 + i * 3.8).toFixed(1) + ',' + (y + 1.6 * Math.sin(i * 1.3)).toFixed(1)).join(' ')}" fill="none" stroke="#d9a441" stroke-width="1.4"/>`;
     s += `<rect x="278" y="62" width="22" height="52" fill="#c9a7ff"/>`; _sr = 3; for (let i = 0; i < 9; i++) s += `<ellipse cx="${282 + (i % 3) * 7}" cy="${70 + Math.floor(i / 3) * 15}" rx="2.6" ry="1.8" fill="#6e4bb5"/>`;
-    s += `<rect x="300" y="60" width="14" height="56" fill="#9a8fb8"/><line x1="300" y1="58" x2="300" y2="118" stroke="#2fd3c6" stroke-width="1.6" stroke-dasharray="3 2"/>`;
+    s += `<rect x="300" y="60" width="14" height="56" fill="#9a8fb8"/><line x1="300" y1="58" x2="300" y2="118" stroke="#3fd8cb" stroke-width="1.6" stroke-dasharray="3 2"/>`;
     s += `<rect x="314" y="44" width="40" height="88" rx="6" fill="#e9e2d2"/>`; for (let i = 0; i < 14; i++) s += `<circle cx="${320 + (i * 13) % 30}" cy="${52 + (i * 17) % 72}" r="3.6" fill="#c9bea6"/>`;
-    s += tx(76, 46, 'Músculo', { c: '#ff8b98', w: 700, fs: 11.5 }) + tx(152, 34, 'Junção', { c: '#f2f4fa', w: 700 }) + tx(152, 46, 'miotendínea', { c: '#f2f4fa', w: 700 }) + tx(214, 46, 'Tendão', { c: '#f2c879', w: 700, fs: 11.5 }) + tx(289, 34, 'Êntese', { c: '#c9a7ff', w: 700, fs: 11.5 }) + tx(336, 34, 'Osso', { c: '#e9e2d2', w: 700, fs: 11.5 });
-    s += tx(300, 140, 'fibrocartilagem que', { c: '#c9a7ff', fs: 9.5 }) + tx(300, 152, 'vai calcificando', { c: '#9a8fb8', fs: 9.5 }) + tx(152, 136, 'dobras que aumentam o contato', { c: '#7f8db0', fs: 9.5 });
+    s += tx(76, 46, 'Músculo', { c: '#ff8b98', w: 700, fs: 11.5 }) + tx(152, 34, 'Junção', { c: '#f3f5fb', w: 700 }) + tx(152, 46, 'miotendínea', { c: '#f3f5fb', w: 700 }) + tx(214, 46, 'Tendão', { c: '#f2c879', w: 700, fs: 11.5 }) + tx(289, 34, 'Êntese', { c: '#c9a7ff', w: 700, fs: 11.5 }) + tx(336, 34, 'Osso', { c: '#e9e2d2', w: 700, fs: 11.5 });
+    s += tx(300, 140, 'fibrocartilagem que', { c: '#c9a7ff', fs: 9.5 }) + tx(300, 152, 'vai calcificando', { c: '#9a8fb8', fs: 9.5 }) + tx(152, 136, 'dobras que aumentam o contato', { c: '#939dba', fs: 9.5 });
     return SVGT(158, s, 'Da contração ao osso: o tendão é ondulado em repouso e a êntese faz a transição gradual para o osso.');
   },
   curva() {
     const X = e => 40 + e * 30, Y = f => 168 - f * 140; let s = '';
-    s += `<rect x="${X(0)}" y="20" width="${X(2) - X(0)}" height="148" fill="#2fd3c614"/><rect x="${X(2)}" y="20" width="${X(4.5) - X(2)}" height="148" fill="#ffd43b14"/><rect x="${X(4.5)}" y="20" width="${X(8) - X(4.5)}" height="148" fill="#ff8a3d14"/><rect x="${X(8)}" y="20" width="${X(10) - X(8)}" height="148" fill="#ff3b5c14"/>`;
+    s += `<rect x="${X(0)}" y="20" width="${X(2) - X(0)}" height="148" fill="#3fd8cb14"/><rect x="${X(2)}" y="20" width="${X(4.5) - X(2)}" height="148" fill="#ffd43b14"/><rect x="${X(4.5)}" y="20" width="${X(8) - X(4.5)}" height="148" fill="#ff8a3d14"/><rect x="${X(8)}" y="20" width="${X(10) - X(8)}" height="148" fill="#ff3b5c14"/>`;
     s += `<line x1="40" y1="168" x2="345" y2="168" stroke="#5b6a8c"/><line x1="40" y1="168" x2="40" y2="16" stroke="#5b6a8c"/>`;
-    for (const e of [0, 2, 4, 6, 8, 10]) s += tx(X(e), 182, e + '%', { c: '#7f8db0', fs: 9.5, w: 500 });
+    for (const e of [0, 2, 4, 6, 8, 10]) s += tx(X(e), 182, e + '%', { c: '#939dba', fs: 9.5, w: 500 });
     let d = ''; for (let e = 0; e <= 10; e += 0.1) { let f; if (e < 2) f = 0.06 * e * e; else if (e < 4.5) f = 0.24 + 0.2 * (e - 2); else if (e < 8) f = 0.74 + 0.2 * (e - 4.5) - 0.028 * (e - 4.5) ** 2; else f = Math.max(0, 1.08 - 0.55 * (e - 8) ** 1.5); d += (e ? 'L' : 'M') + X(e).toFixed(1) + ',' + Y(f).toFixed(1); }
     s += `<path d="${d}" fill="none" stroke="#f2c879" stroke-width="3" stroke-linejoin="round"/>`;
-    s += tx(X(1), 34, 'pé', { c: '#2fd3c6', w: 700 }) + tx(X(1), 46, 'a ondulação', { c: '#2fd3c6', fs: 9.5 }) + tx(X(1), 57, 'se desfaz', { c: '#2fd3c6', fs: 9.5 });
+    s += tx(X(1), 34, 'pé', { c: '#3fd8cb', w: 700 }) + tx(X(1), 46, 'a ondulação', { c: '#3fd8cb', fs: 9.5 }) + tx(X(1), 57, 'se desfaz', { c: '#3fd8cb', fs: 9.5 });
     s += tx(X(3.25), 34, 'linear', { c: '#ffd43b', w: 700 }) + tx(X(3.25), 46, 'estica e volta', { c: '#ffd43b', fs: 9.5 });
     s += tx(X(6.25), 34, 'microrrupturas', { c: '#ff8a3d', w: 700 }) + tx(345, 34, 'ruptura', { c: '#ff5d73', w: 700, a: 'end' });
-    s += `<path d="${onda(0, 0, 0, 0, 0)}"/>` + `<path d="M${X(0.3)},80 ${Array.from({ length: 10 }, (_, i) => `l4,${i % 2 ? -5 : 5}`).join(' ')}" fill="none" stroke="#2fd3c6" stroke-width="1.6"/><line x1="${X(2.3)}" y1="96" x2="${X(4.2)}" y2="96" stroke="#ffd43b" stroke-width="1.8"/>`;
-    s += `<text x="14" y="94" font-size="10" fill="#7f8db0" transform="rotate(-90 14 94)" text-anchor="middle">força</text>` + tx(192, 198, 'deformação (quanto o tendão estica)', { c: '#7f8db0', fs: 10, w: 500 });
+    s += `<path d="${onda(0, 0, 0, 0, 0)}"/>` + `<path d="M${X(0.3)},80 ${Array.from({ length: 10 }, (_, i) => `l4,${i % 2 ? -5 : 5}`).join(' ')}" fill="none" stroke="#3fd8cb" stroke-width="1.6"/><line x1="${X(2.3)}" y1="96" x2="${X(4.2)}" y2="96" stroke="#ffd43b" stroke-width="1.8"/>`;
+    s += `<text x="14" y="94" font-size="10" fill="#939dba" transform="rotate(-90 14 94)" text-anchor="middle">força</text>` + tx(192, 198, 'deformação (quanto o tendão estica)', { c: '#939dba', fs: 10, w: 500 });
     return SVGT(206, s, 'Curva de tensão e deformação do tendão. Valores aproximados.');
   },
   tipos() {
@@ -3383,9 +3723,9 @@ const FIG_T = {
     for (let y = 22; y < 130; y += 12) c += `<path d="${Array.from({ length: 30 }, (_, i) => (i ? 'L' : 'M') + (240 + i * 4.4).toFixed(1) + ',' + (y + 2.4 * Math.sin(i * 0.7 + y)).toFixed(1)).join(' ')}" fill="none" stroke="#d76a86" stroke-width="5"/>`;
     for (let y = 28; y < 125; y += 24) for (let x = 262; x < 340; x += 13) c += cel(x, y, 3.4, 2.4);
     c += '</g>';
-    s += a + b + c + [62, 180, 298].map(x => `<circle cx="${x}" cy="72" r="54" fill="none" stroke="#263153" stroke-width="3"/>`).join('');
+    s += a + b + c + [62, 180, 298].map(x => `<circle cx="${x}" cy="72" r="54" fill="none" stroke="#2e3a66" stroke-width="3"/>`).join('');
     s += tx(62, 146, 'Hialina', { c: '#8fd3ff', w: 800, fs: 12 }) + tx(180, 146, 'Elástica', { c: '#ffe066', w: 800, fs: 12 }) + tx(298, 146, 'Fibrocartilagem', { c: '#c9a7ff', w: 800, fs: 12 });
-    s += tx(62, 160, 'matriz lisa', { c: '#7f8db0', fs: 9.5 }) + tx(180, 160, 'rede de fibras elásticas', { c: '#7f8db0', fs: 9.5 }) + tx(298, 160, 'feixes de colágeno tipo I', { c: '#7f8db0', fs: 9.5 });
+    s += tx(62, 160, 'matriz lisa', { c: '#939dba', fs: 9.5 }) + tx(180, 160, 'rede de fibras elásticas', { c: '#939dba', fs: 9.5 }) + tx(298, 160, 'feixes de colágeno tipo I', { c: '#939dba', fs: 9.5 });
     return SVGT(168, s, 'Os condrócitos (pontos azuis) ficam em lacunas, sozinhos ou em pequenos grupos.');
   },
   zonas() {
@@ -3393,12 +3733,12 @@ const FIG_T = {
     s += `<rect x="${x0}" y="156" width="${x1 - x0}" height="20" fill="#8fa3c4"/><rect x="${x0}" y="176" width="${x1 - x0}" height="40" fill="#e9e2d2"/>`;
     for (let i = 0; i < 9; i++) s += `<circle cx="${x0 + 12 + i * 20}" cy="${190 + (i % 2) * 12}" r="${4 + (i % 3)}" fill="#c9bea6"/>`;
     for (let x = x0 + 10; x < x1; x += 18) s += `<path d="M${x},176 L${x},96 Q${x},40 ${x + 26},24" fill="none" stroke="#5f86c2" stroke-width="1.4" opacity=".8"/>`;
-    s += `<line x1="${x0}" y1="156" x2="${x1}" y2="156" stroke="#2fd3c6" stroke-width="2" stroke-dasharray="4 3"/>`;
+    s += `<line x1="${x0}" y1="156" x2="${x1}" y2="156" stroke="#3fd8cb" stroke-width="2" stroke-dasharray="4 3"/>`;
     for (let x = x0 + 8; x < x1; x += 16) s += `<ellipse cx="${x}" cy="26" rx="5" ry="1.8" fill="#3b4f8f"/>`;
     for (let i = 0; i < 10; i++) s += `<circle cx="${x0 + 14 + i * 17}" cy="${58 + (i % 2) * 14}" r="3.4" fill="#3b4f8f"/>`;
     for (let x = x0 + 16; x < x1; x += 28) for (let y = 104; y < 150; y += 10) s += `<ellipse cx="${x}" cy="${y}" rx="2.8" ry="3.6" fill="#3b4f8f"/>`;
-    const L = (y, t, sub, c) => `<line x1="${x1 + 4}" y1="${y}" x2="${x1 + 16}" y2="${y}" stroke="${c}" stroke-width="1.4"/>` + tx(x1 + 20, y + 3.5, t, { a: 'start', c, w: 700, fs: 10.5 }) + (sub ? tx(x1 + 20, y + 15, sub, { a: 'start', c: '#7f8db0', fs: 9.5, w: 500 }) : '');
-    s += L(26, 'Superficial', 'fibras paralelas', '#f2f4fa') + L(64, 'Média', 'fibras oblíquas', '#f2f4fa') + L(120, 'Profunda', 'células em colunas', '#f2f4fa') + L(156, 'Linha de maré', '', '#2fd3c6') + L(167, 'Calcificada', '', '#8fa3c4') + L(196, 'Osso subcondral', '', '#e9e2d2');
+    const L = (y, t, sub, c) => `<line x1="${x1 + 4}" y1="${y}" x2="${x1 + 16}" y2="${y}" stroke="${c}" stroke-width="1.4"/>` + tx(x1 + 20, y + 3.5, t, { a: 'start', c, w: 700, fs: 10.5 }) + (sub ? tx(x1 + 20, y + 15, sub, { a: 'start', c: '#939dba', fs: 9.5, w: 500 }) : '');
+    s += L(26, 'Superficial', 'fibras paralelas', '#f3f5fb') + L(64, 'Média', 'fibras oblíquas', '#f3f5fb') + L(120, 'Profunda', 'células em colunas', '#f3f5fb') + L(156, 'Linha de maré', '', '#3fd8cb') + L(167, 'Calcificada', '', '#8fa3c4') + L(196, 'Osso subcondral', '', '#e9e2d2');
     s += tx(120, 12, 'líquido sinovial', { c: '#4dabf7', fs: 10 });
     return SVGT(222, s, 'As linhas azuis mostram a direção das fibras de colágeno, que formam arcos da base até a superfície.');
   },
@@ -3445,7 +3785,7 @@ const FIG_T = {
     s += tx(312, 40, 'Latíssimo do dorso', { c: '#4dabf7', w: 700, a: 'end' }) + tx(312, 52, '(direito)', { c: '#4dabf7', a: 'end', fs: 9.5 });
     s += tx(56, 238, 'Glúteo máximo', { c: '#ff5d73', w: 700 }) + tx(56, 250, '(esquerdo)', { c: '#ff5d73', fs: 9.5 });
     s += tx(318, 186, 'Fáscia', { c: '#dbe8f7', w: 700, a: 'end' }) + tx(318, 198, 'toracolombar', { c: '#dbe8f7', w: 700, a: 'end' }) + `<line x1="270" y1="184" x2="206" y2="160" stroke="#dbe8f7" stroke-width="1"/>`;
-    s += tx(180, 20, 'vista de trás', { c: '#7f8db0', fs: 10 });
+    s += tx(180, 20, 'vista de trás', { c: '#939dba', fs: 10 });
     return SVGT(262, s, 'A diagonal amarela é a cadeia oblíqua posterior: braço de um lado, perna do outro.');
   },
   molinete() {
@@ -3565,87 +3905,94 @@ document.querySelector('.cred').addEventListener('click', mostrarCreditos);
 /* ---------- fibras musculares: estrias na direção das fibras de cada músculo ----------
    Cada fibra é tratada como uma reta que sai de um ponto da origem e chega a um ponto da inserção (as áreas de origem e inserção do
    próprio modelo). Para cada vértice guardamos uma coordenada que é igual ao longo de toda a fibra; o desenho das estrias usa essa coordenada. */
-const FIB = { on: false, u: { value: 0 }, feito: new WeakSet(), fila: [], rodando: false };
+// A direção das fibras vem da forma do próprio modelo: fora do navegador (ferramentas/gera.py) cada malha de músculo ganha, por vértice,
+// uma coordenada "através das fibras" (phi, em metros: igual ao longo de toda a fibra) e uma "ao longo" (psi, 0 em cima e 1 embaixo).
+// O arquivo modelo/fibras.bin traz esses dois números; aqui o shader só desenha os veios seguindo phi. Como é atributo do vértice,
+// vale igual em repouso, em postura e em movimento.
 function fibMaterial(m) {
-  if (m.userData.fib) return; m.userData.fib = true;
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uFib = FIB.u;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fibq;\nvarying vec4 vFibq;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibq = fibq;');
+  if (m.userData.fib) return; m.userData.fib = true; const U = fibU(m);
+  m.onBeforeCompile = sh => fibShader(sh, U); m.customProgramCacheKey = () => 'fib21'; m.needsUpdate = true;
+}
+function relMaterial(m, forca) {   // realce do relevo para o que não é músculo (ossos, cartilagens, ligamentos)
+  const u = { value: new THREE.Vector2(forca * (FIB.rel.value.x > 0 ? 1 : 0), 1 / 260) }; m.userData.uSelf = { value: 0 };
+  m.onBeforeCompile = sh => { sh.uniforms.uRel = u; sh.uniforms.uDim = SELDIM; sh.uniforms.uSelf = m.userData.uSelf; sh.uniforms.uSb = SB.u;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 sbV; varying float vSb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSb = sbV.x;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRel, uSb; uniform float uDim, uSelf; varying float vSb;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);').replace('#include <opaque_fragment>', '#include <opaque_fragment>' + BORDA + APAGA).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (uRel.x > 0.0) { vec3 rpx = dFdx(-vViewPosition), rpy = dFdy(-vViewPosition), rnx = dFdx(normal), rny = dFdy(normal);
+  float curv = (dot(rnx, rpx) + dot(rny, rpy)) / max(dot(rpx, rpx) + dot(rpy, rpy), 1e-12);
+  float rk = clamp(curv * uRel.y, -1.0, 1.0); diffuseColor.rgb *= max(0.5, 1.0 + uRel.x * (rk < 0.0 ? 1.1 * rk : 0.35 * rk)); }`); };
+  m.customProgramCacheKey = () => 'rel7'; m.needsUpdate = true;
+}
+function fibShader(sh, U) {   // realce do relevo + veios das fibras (também é chamada pelos músculos que se deformam com o esqueleto)
+    sh.uniforms.uFib = FIB.u; sh.uniforms.uRel = FIB.rel; sh.uniforms.uDim = SELDIM; sh.uniforms.uLeve = FIB.leve; sh.uniforms.uSb = SB.u; Object.assign(sh.uniforms, U);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 1.0 - uSb.y + uSb.y * pow(clamp(vSb, 0.0, 1.0), 0.8), uSb.x);');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fibS; varying vec2 vFibS; attribute vec2 sbV; varying float vSb, vDo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibS = fibS; vSb = sbV.x; vDo = sbV.y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uFib; varying vec4 vFibq;
+uniform float uFib, uDim, uSelf, uLeve; uniform vec2 uRel, uSb; uniform vec4 uFP, uFT; varying vec2 vFibS; varying float vSb, vDo;
 float fibH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float fibN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fibH(i), fibH(i + vec3(1,0,0)), f.x), mix(fibH(i + vec3(0,1,0)), fibH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(fibH(i + vec3(0,0,1)), fibH(i + vec3(1,0,1)), f.x), mix(fibH(i + vec3(0,1,1)), fibH(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float fibAlt(vec3 q) { float a = fibN(q * 330.0), b = fibN(q * 900.0 + 7.3); float sulco = smoothstep(0.0, 0.34, abs(a - 0.5) * 2.0); return sulco * (0.82 + 0.18 * b); }`)
+float fibAlt(float x) { float a = fibN(vec3(x * 330.0, 0.37, 0.11)), b = fibN(vec3(x * 900.0 + 7.3, 0.37, 0.11)); float sulco = smoothstep(0.0, 0.34, abs(a - 0.5) * 2.0); return sulco * (0.82 + 0.18 * b); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float fibh = 1.0, fibk = 0.0; vec3 fibg = vec3(0.0);
-if (uFib > 0.0 && dot(vFibq.xyz, vFibq.xyz) > 0.0) { vec3 q = vFibq.xyz; fibk = uFib * (1.0 - smoothstep(0.30, 0.85, max(length(dFdx(q)), length(dFdy(q))) * 330.0));   // de longe as estrias somem aos poucos, sem serrilhar
-  fibh = fibAlt(q); const float e = 0.0006; fibg = (vec3(fibAlt(q + vec3(e, 0, 0)), fibAlt(q + vec3(0, e, 0)), fibAlt(q + vec3(0, 0, e))) - fibh) / e;
-  diffuseColor.rgb *= mix(1.0, 0.62 + 0.46 * fibh, fibk); }`)
+float fibh = 1.0, fibk = 0.0, fibkg = 0.0, fibt = 0.0, fibv = 0.0, fibk0 = 0.0, fibtk = 0.0, fibdx = 0.0, fibdy = 0.0;
+if (uFib > 0.0 && uFP.w > 1.5) {
+  float x = vFibS.x, sm = vFibS.y * uFT.z * uFT.y;   // penados: os veios ficam inclinados em relação ao eixo pelo ângulo de penação
+  if (uFT.x > 2.5) { float pz = uFT.w * 0.6667, xx = abs(mod(x, pz) - 0.5 * pz); fibt = 1.0 - smoothstep(0.0005, 0.0018, xx); x = xx + abs(sm); }   // multipenado: várias penas lado a lado
+  else if (uFT.x > 1.5) { float x1 = x - uFT.w; fibt = 1.0 - smoothstep(0.0005, 0.0020, abs(x1)); x = abs(x1) + abs(sm); }   // bipenado: em pena, dos dois lados do tendão central
+  else if (uFT.x > 0.5) x += sm;   // unipenado: todos para o mesmo lado
+  float fdq = max(abs(dFdx(x)), abs(dFdy(x)));   // de longe os veios somem aos poucos, sem serrilhar: três tamanhos, cada um com a sua distância
+  fibk = uFib * (1.0 - smoothstep(0.30, 0.85, fdq * 330.0)); fibkg = uFib * (1.0 - smoothstep(0.09, 0.34, fdq * 330.0)); float fk2 = uFib * (1.0 - smoothstep(0.30, 0.85, fdq * 1100.0)); fibk0 = uFib * (1.0 - smoothstep(0.30, 0.85, fdq * 80.0));
+  fibh = fibAlt(x); if (uLeve < 0.5) { const float e = 0.0006; float gx = (fibAlt(x + e) - fibh) / e; fibdx = gx * dFdx(x); fibdy = gx * dFdy(x); }
+  float fl = fibN(vec3(x * 80.0 + 1.9, 0.37, 0.11));
+  float f330 = fibN(vec3(x * 330.0, 0.37, 0.11)); f330 = mix(f330, smoothstep(0.32, 0.68, f330), 0.65);   // feixes com borda definida, não manchas
+  fibv = (f330 - 0.5) * 0.62 * fibk + (uLeve < 0.5 ? (smoothstep(0.3, 0.7, fibN(vec3(x * 1100.0 + 3.7, 0.37, 0.11))) - 0.5) * 0.62 * fk2 : 0.0) + (fl - 0.5) * 0.55 * fibk0;
+  diffuseColor.rgb *= mix(1.0, 0.72 - 0.10 * uFP.x + (0.32 + 0.10 * uFP.x) * fibh, fibkg);   // sulcos finos: só de perto, senão viram pontilhado
+  diffuseColor.rgb = diffuseColor.rgb * (1.0 + (0.6 + 0.1 * uFP.x) * fibv) + vec3(0.17, 0.075, 0.065) * max(fibv, 0.0) * (1.0 - uFP.x);   // veios claros rosados entre os escuros (no tendão, só claro e escuro)
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.70, 0.63), 0.34 * fibt * fibkg);   // linha clara: tendão no meio da pena
+  float te = vFibS.y; fibtk = max(smoothstep(0.90 + 0.08 * fl, 1.02, te), 1.0 - smoothstep(-0.02, 0.10 - 0.08 * fl, te));
+  // onde a ponta do músculo encosta no osso (distância gravada no modelo) ele já é tendão: a faixa clara acompanha a inserção de verdade
+  fibtk = max(fibtk, uSb.x * (1.0 - smoothstep(0.12 + 0.2 * fl, 0.5 + 0.2 * fl, vDo)) * max(smoothstep(0.66, 0.92, te), 1.0 - smoothstep(0.08, 0.34, te))); fibtk *= (1.0 - uFP.x) * fibk0;   // perto das pontas, o vermelho passa para o tom claro do tendão, em línguas irregulares
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.66, 0.58) * (0.92 + 0.25 * fibv), 0.7 * fibtk); }`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + BORDA + APAGA)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, clamp(0.40 - 0.03 * uFP.x - 0.22 * fibv, 0.30, 0.6), max(fibk, fibk0) * (1.0 - 0.6 * fibtk));   // brilho de tecido úmido, mais vivo nos veios claros`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (fibk > 0.0) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-  float hx = dot(fibg, dFdx(vFibq.xyz)), hy = dot(fibg, dFdy(vFibq.xyz)); vec3 g = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - 0.0009 * fibk * g); }`);
-  };
-  m.customProgramCacheKey = () => 'fib3'; m.needsUpdate = true;
+if (uRel.x > 0.0) {   // realce do relevo que o modelo já traz esculpido (feixes, sulcos entre ventres): sulco escurece, crista clareia
+  vec3 rpx = dFdx(-vViewPosition), rpy = dFdy(-vViewPosition), rnx = dFdx(normal), rny = dFdy(normal);
+  float curv = (dot(rnx, rpx) + dot(rny, rpy)) / max(dot(rpx, rpx) + dot(rpy, rpy), 1e-12);
+  float rk = clamp(curv * uRel.y, -1.0, 1.0); diffuseColor.rgb *= max(0.42, 1.0 + uRel.x * (rk < 0.0 ? 1.25 * rk : 0.5 * rk)); }
+if (fibkg > 0.0 && uLeve < 0.5) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+  vec3 g = sign(det) * (fibdx * r1 + fibdy * r2); normal = normalize(abs(det) * normal - 0.00055 * fibkg * g); }`);
 }
-function fibSegmento(pts) {   // resume uma área (origem ou inserção) em um segmento: o eixo mais comprido da área
-  const n = pts.length / 3, c = [0, 0, 0]; for (let i = 0; i < pts.length; i += 3) { c[0] += pts[i]; c[1] += pts[i + 1]; c[2] += pts[i + 2]; } c[0] /= n; c[1] /= n; c[2] /= n;
-  let ax = [1, 0.3, 0.2];
-  for (let it = 0; it < 12; it++) { const s = [0, 0, 0]; for (let i = 0; i < pts.length; i += 3) { const x = pts[i] - c[0], y = pts[i + 1] - c[1], z = pts[i + 2] - c[2], d = x * ax[0] + y * ax[1] + z * ax[2]; s[0] += d * x; s[1] += d * y; s[2] += d * z; } const l = Math.hypot(...s) || 1; ax = [s[0] / l, s[1] / l, s[2] / l]; }
-  let lo = 1e9, hi = -1e9; for (let i = 0; i < pts.length; i += 3) { const d = (pts[i] - c[0]) * ax[0] + (pts[i + 1] - c[1]) * ax[1] + (pts[i + 2] - c[2]) * ax[2]; lo = Math.min(lo, d); hi = Math.max(hi, d); }
-  lo *= 0.9; hi *= 0.9; return { a: c.map((v, k) => v + ax[k] * lo), b: c.map((v, k) => v + ax[k] * hi), c, w: hi - lo };
-}
-function fibCalc(nome) {
-  const m = MESH[nome], e = E[nome]; if (!m || FIB.feito.has(m.geometry)) return; FIB.feito.add(m.geometry);
-  const g = m.geometry, P = g.attributes.position, inv = m.matrixWorld.clone().invert(), v = new THREE.Vector3(), esc = m.matrixWorld.getMaxScaleOnAxis();
-  const area = t => { const out = []; for (const [n2, e2] of Object.entries(E)) { if (e2.c !== 'insercoes' || e2.b !== e.b || e2.l !== e.l || e2.t !== t || !MESH[n2]) continue; const o = MESH[n2], p = o.geometry.attributes.position, st = Math.max(1, Math.floor(p.count / 300));
-    for (let i = 0; i < p.count; i += st) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv); out.push(v.x, v.y, v.z); } } return out; };
-  const po = area('origem'), pi = area('inserção'), n = P.count, q = new Float32Array(n * 4);
-  let O, I;
-  if (po.length >= 9 && pi.length >= 9) { O = fibSegmento(po); I = fibSegmento(pi); }
-  else { const all = []; const st = Math.max(1, Math.floor(n / 600)); for (let i = 0; i < n; i += st) all.push(P.getX(i), P.getY(i), P.getZ(i)); const S = fibSegmento(all); O = { a: S.a, b: S.a, c: S.a, w: 0 }; I = { a: S.b, b: S.b, c: S.b, w: 0 }; }
-  // as pontas da origem são ligadas às pontas da inserção do jeito que dá fibras mais curtas (sem cruzar)
-  const dist = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
-  if (dist(O.a, I.b) + dist(O.b, I.a) < dist(O.a, I.a) + dist(O.b, I.b)) [I.a, I.b] = [I.b, I.a];
-  const cx = (O.c[0] + I.c[0]) / 2, cy = (O.c[1] + I.c[1]) / 2, cz = (O.c[2] + I.c[2]) / 2, leque = Math.max(O.w, I.w) > 0.012 / esc;
-  const fibra = l => { const o = [0, 1, 2].map(k => O.a[k] + (O.b[k] - O.a[k]) * l), i = [0, 1, 2].map(k => I.a[k] + (I.b[k] - I.a[k]) * l), d = [i[0] - o[0], i[1] - o[1], i[2] - o[2]], L = Math.hypot(...d) || 1e-6; return { o, d: [d[0] / L, d[1] / L, d[2] / L], L }; };
-  const d2 = (f, x, y, z) => { const px = x - f.o[0], py = y - f.o[1], pz = z - f.o[2], t = Math.max(0, Math.min(f.L, px * f.d[0] + py * f.d[1] + pz * f.d[2])); return (px - f.d[0] * t) ** 2 + (py - f.d[1] * t) ** 2 + (pz - f.d[2] * t) ** 2; };
-  const F = leque ? Array.from({ length: 25 }, (_, k) => fibra(k / 24)) : null, f0 = fibra(0.5);
-  // coordenada igual ao longo de toda a fibra: posição da fibra no leque (λ) e ângulo em volta do eixo da fibra (para músculos roliços)
-  const ref = leque ? [O.b[0] - O.a[0] + I.b[0] - I.a[0], O.b[1] - O.a[1] + I.b[1] - I.a[1], O.b[2] - O.a[2] + I.b[2] - I.a[2]] : (Math.abs(f0.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
-  const W = Math.max(O.w, I.w) * esc, tmp = new Float32Array(n * 4); let somaR = 0;
-  for (let i = 0; i < n; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let f = f0, lam = 0.5;
-    if (leque) { let b = 0, bd = 1e9; for (let k = 0; k < 25; k++) { const dd = d2(F[k], x, y, z); if (dd < bd) { bd = dd; b = k; } }
-      let lo = Math.max(0, (b - 1) / 24), hi = Math.min(1, (b + 1) / 24); for (let it = 0; it < 7; it++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (d2(fibra(m1), x, y, z) < d2(fibra(m2), x, y, z)) hi = m2; else lo = m1; } lam = (lo + hi) / 2; f = fibra(lam); }
-    const d = f.d, px = x - f.o[0], py = y - f.o[1], pz = z - f.o[2], s = px * d[0] + py * d[1] + pz * d[2];
-    const rx = px - d[0] * s, ry = py - d[1] * s, rz = pz - d[2] * s, r = Math.hypot(rx, ry, rz);   // do eixo da fibra até o vértice
-    let e1 = [d[1] * ref[2] - d[2] * ref[1], d[2] * ref[0] - d[0] * ref[2], d[0] * ref[1] - d[1] * ref[0]]; const l1 = Math.hypot(...e1) || 1; e1 = [e1[0] / l1, e1[1] / l1, e1[2] / l1];
-    const e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
-    const c1 = r > 1e-7 ? (rx * e1[0] + ry * e1[1] + rz * e1[2]) / r : 1, c2 = r > 1e-7 ? (rx * e2[0] + ry * e2[1] + rz * e2[2]) / r : 0;
-    tmp[i * 4] = lam; tmp[i * 4 + 1] = c1; tmp[i * 4 + 2] = c2; tmp[i * 4 + 3] = s / f.L; somaR += r;
-  }
-  const R = Math.max(0.004, somaR / n * esc);
-  for (let i = 0; i < n; i++) { q[i * 4] = tmp[i * 4] * W + 0.013; q[i * 4 + 1] = tmp[i * 4 + 1] * R; q[i * 4 + 2] = tmp[i * 4 + 2] * R; q[i * 4 + 3] = tmp[i * 4 + 3]; }
-  g.setAttribute('fibq', new THREE.BufferAttribute(q, 4));
-}
-function fibPasso() {   // calcula aos poucos para não travar a tela
-  const t0 = performance.now(); while (FIB.fila.length && performance.now() - t0 < 14) fibCalc(FIB.fila.pop());
-  sujar(); if (FIB.fila.length) requestAnimationFrame(fibPasso); else { FIB.rodando = false; toast('Fibras prontas'); }
+async function fibDados() {   // baixa e abre modelo/fibras.bin uma vez; põe phi e psi em cada malha de músculo
+  if (FIB.dados) return FIB.dados;
+  return FIB.dados = (async () => {
+    const buf = await (await fetch('modelo/fibras.bin')).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31424946) throw new Error('fibras.bin inválido');
+    const hl = dv.getUint32(4, true), cab = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))), ini = 8 + hl;
+    for (const [n, c] of Object.entries(cab)) { const m = MESH[n]; if (!m || m.geometry.attributes.position.count !== c[1]) continue;
+      const q = new Uint16Array(buf.slice(ini + c[0], ini + c[0] + c[1] * 2)), p8 = new Uint8Array(buf, ini + c[0] + c[1] * 2, c[1]), a = new Float32Array(c[1] * 2), k = (c[3] - c[2]) / 65535;
+      for (let i = 0; i < c[1]; i++) { a[2 * i] = c[2] + q[i] * k; a[2 * i + 1] = p8[i] / 255; }
+      m.geometry.setAttribute('fibS', new THREE.BufferAttribute(a, 2)); m.userData.fibC = c; }
+    return cab;
+  })();
 }
 async function fibras(on) {
-  FIB.on = on; $('bFibras').classList.toggle('on', on); FIB.u.value = on ? 1 : 0; sujar(); if (!on) return;
-  await garantir('insercoes'); aplicarVis();
-  scene.updateMatrixWorld(true);
-  for (const [n, m] of Object.entries(MESH)) if (m.userData.camada === 'musculos') { fibMaterial(m.material); if (!FIB.feito.has(m.geometry)) FIB.fila.push(n); }
-  if (FIB.fila.length && !FIB.rodando) { FIB.rodando = true; toast('Desenhando as fibras…'); fibPasso(); }
+  FIB.on = on; $('bFibras').classList.toggle('on', on); FIB.u.value = on ? 1 : 0; sujar(); if (!on || FIB.pronto) return;
+  try { await fibDados(); } catch (e) { console.warn('fibras indisponíveis', e); FIB.dados = null; toast('Não foi possível carregar as fibras'); return; }
+  for (const [n, m] of Object.entries(MESH)) { const c = m.userData.fibC; if (m.userData.camada !== 'musculos' || !c || !c[4]) continue;
+    const U = fibU(m.material), arq = ARQ[E[n].b]; U.uFP.value.set(U.uFP.value.x, 0, 0, 2);
+    if (arq) { const s = arq[2] === 'post' ? c[8] : c[7], sinal = arq[0] === 'uni' ? s * (arq[3] === 'med' ? 1 : -1) : 1; U.uFT.value.set(arq[0] === 'uni' ? 1 : arq[0] === 'bi' ? 2 : 3, sinal * Math.tan(arq[1] * Math.PI / 180), c[5], arq[0] === 'bi' ? (arq[2] === 'post' ? c[10] : c[9]) : c[6] / 2); }   // no bipenado: phi do meio da face (tendão central)
+    else U.uFT.value.set(0, 0, c[5], c[6] / 2); }
+  for (const [n, cl] of POSE.S.clones || []) { const at = MESH[n] && MESH[n].geometry.attributes.fibS; if (at) cl.geometry.setAttribute('fibS', at); }   // músculos já copiados para o corpo em pose
+  FIB.pronto = true; sujar();
 }
 $('bFibras').onclick = ev => { ev.stopPropagation(); fibras(!FIB.on); };
-$('bFibras').style.display = new URLSearchParams(location.search).has('fibras') ? '' : 'none';   // em teste: o botão só aparece com ?fibras na URL
+$('bFibras').style.display = '';   // cópia de teste: o botão aparece e as fibras já começam ligadas (?fibras=0 começa sem)
+if (new URLSearchParams(location.search).get('fibras') !== '0') fibras(true);   // em teste: o botão só aparece com ?fibras na URL
 
 /* ---------- lista de estruturas: tudo o que o modelo tem, por tipo e por região do corpo ---------- */
-{ const st = document.createElement('style'); st.textContent = '.lsrow{display:flex;gap:6px;align-items:stretch;margin-bottom:6px}.lsn{flex:1;display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink);font-size:14px;line-height:1.25;min-height:44px}.lsn:hover,.lsn:focus-visible{border-color:var(--ac)}.lsn i{width:10px;height:10px;border-radius:50%;flex:none}.lso{width:46px;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink);display:grid;place-items:center}.lso svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.lsrow.off .lsn{opacity:.45}.lsrow.off .lso{color:var(--ink3)}.lsrow.sel .lsn{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}#lsQ{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-size:15px;margin:10px 0 8px}.lsreg{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}.lsreg button{white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;color:var(--ink2)}.lsreg button.on{background:var(--ac);color:#1a1203;border-color:var(--ac);font-weight:700}.lsh{display:flex;justify-content:space-between;align-items:baseline}.lsh small{font-weight:500;color:var(--ink3);font-size:12px}.lsback{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;margin-bottom:10px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;background:var(--bg2)}.lstudo{display:block;width:100%;padding:9px;margin-bottom:8px;border-radius:12px;border:1px dashed var(--ac);color:var(--ac);font-weight:700;font-size:13.5px}.lsvazio{color:var(--ink3);padding:14px 0}'; document.head.appendChild(st); }
+{ const st = document.createElement('style'); st.textContent = '.lsrow{display:flex;gap:6px;align-items:stretch;margin-bottom:6px}.lsn{flex:1;display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink);font-size:14px;line-height:1.25;min-height:44px}.lsn:hover,.lsn:focus-visible{border-color:#4a5a94}.lsn i{width:10px;height:10px;border-radius:50%;flex:none}.lso{width:46px;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink);display:grid;place-items:center}.lso svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.lsrow.off .lsn{opacity:.45}.lsrow.off .lso{color:var(--ink3)}.lsrow.sel .lsn{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}#lsQ{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-size:15px;margin:10px 0 8px}.lsreg{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}.lsreg button{white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;color:var(--ink2)}.lsreg button.on{background:var(--sel);color:#04211f;border-color:var(--sel);font-weight:700}.lsh{display:flex;justify-content:space-between;align-items:baseline}.lsh small{font-weight:500;color:var(--ink3);font-size:12px}.lsback{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;margin-bottom:10px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;background:var(--bg2)}.lstudo{display:block;width:100%;padding:9px;margin-bottom:8px;border-radius:12px;border:1px dashed #4a5a94;color:var(--ink2);font-weight:700;font-size:13.5px}.lsvazio{color:var(--ink3);padding:14px 0}'; document.head.appendChild(st); }
 const REG_L = [['cab', 'Cabeça e pescoço'], ['tro', 'Tronco e coluna'], ['omb', 'Ombro e braço'], ['ant', 'Antebraço e mão'], ['qua', 'Quadril e coxa'], ['per', 'Perna e pé']];
 const ABAS_L = [['musculos', 'Músculos', 'var(--mus)'], ['ossos', 'Ossos', 'var(--osso)'], ['articulacoes', 'Ligamentos', '#d9c27a']];
 const regOsso = b => /rib$|sternum|Xiphoid|Vertebra [TL]|Costal cartilage|Sacrum|Coccyx/.test(b) ? 'tro' : /Clavicle|Scapula|Humerus/.test(b) ? 'omb' : /Radius|Ulna|of hand|metacarpal|Capitate|Hamate|Lunate|Pisiform|Scaphoid|Trapezium|Trapezoid|Triquetrum/.test(b) ? 'ant' : /Hip bone|Femur|Patella/.test(b) ? 'qua' : /Tibia|Fibula|of foot|metatarsal|Calcaneus|Talus|Cuboid|Navicular|cuneiform/.test(b) ? 'per' : 'cab';
@@ -3748,7 +4095,7 @@ async function prepararAO() {
     const ao = new GTAOPass(scene, cam, w * pr, h * pr, { depthTexture: dt });   // a oclusão é calculada em meia resolução (4× mais leve) e suavizada
     const s0 = ao.setSize.bind(ao); ao.setSize = (a, b) => s0(Math.ceil(a / 2), Math.ceil(b / 2)); ao.setSize(w * pr, h * pr);
     ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 1;
-    ao.updateGtaoMaterial({ radius: 0.06, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updateGtaoMaterial({ radius: 0.05, distanceExponent: 1.4, thickness: 1.2, scale: 1.3, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     comp.addPass(ao); comp.addPass(new OutputPass());
     AO.comp = comp; AO.ao = ao; AO.on = true;
@@ -3765,11 +4112,21 @@ renderer.setAnimationLoop(() => {
   const voando = anim.t < 1;
   if (voando) { anim.t = Math.min(1, (performance.now() - anim.t0) / 900); const k = ease(anim.t); ctl.target.lerpVectors(anim.de.t, anim.ate.t, k); cam.position.lerpVectors(anim.de.p, anim.ate.p, k); }
   const posando = POSE.tick();
-  if (ctl.update()) sujar(2);
-  if (!voando && !posando && suja <= 0) return;
+  if (ctl.update()) { sujar(2); SOMBRA.mov = performance.now(); } if (voando) SOMBRA.mov = performance.now();
+  if (luzPasso()) sujar(2);
+  if (luzSegue()) sujar(2);
+  if (!voando && !posando && suja <= 0) {
+    // celular: enquanto mexe, desenha leve; meio segundo depois de parar, redesenha uma vez na resolução cheia da tela (imagem parada nítida)
+    if (CEL() && NITIDO.pode && !NITIDO.on && NITIDO.t && performance.now() - NITIDO.t > 450 && !MOV.on && !AG.on) { NITIDO.on = true; FIB.leve.value = 0; renderer.setPixelRatio(Math.min(devicePixelRatio, 3)); renderer.render(scene, cam); }
+    return;
+  }
+  NITIDO.t = performance.now(); if (NITIDO.on) { NITIDO.on = false; ajustarPixels(); } FIB.leve.value = CEL() && NITIDO.pode ? 1 : 0;
   if (suja > 0) suja--;
   if (MOV.on) movQuadro(); if (AG.on) agQuadro(); if (POSE.ativo) POSE.rotulos();
-  if (AO.comp && AO.on) AO.comp.render(); else renderer.render(scene, cam);
+  const comAO = !!(AO.comp && AO.on); HULL.saida(comAO);
+  if (SOMBRA.on && (SOMBRA.suja || posando || MOV.on || AG.on)) { renderer.shadowMap.needsUpdate = true; SOMBRA.suja = false; }
+  { const t = performance.now(), dt = t - SOMBRA.t; SOMBRA.t = t; if (SOMBRA.arrastando && dt < 200 && !SOMBRA.lento) { SOMBRA.n = dt > 34 ? SOMBRA.n + 1 : Math.max(0, SOMBRA.n - 1); if (SOMBRA.n > 24) SOMBRA.lento = true; } }   // máquina lenta: a sombra passa a se acomodar só no fim do giro
+  if (comAO) AO.comp.render(); else renderer.render(scene, cam);
 });
 // painel no celular: tocar no cabeçalho recolhe ou expande a folha
 $('painel').querySelector('.p-h').addEventListener('click', e => { if (innerWidth < 900 && !CEL() && !e.target.closest('#pX')) $('painel').classList.toggle('min'); });
@@ -3779,4 +4136,4 @@ setTimeout(() => POSE.pele(), 1200);
 // link direto para o simulador: ?sim=agachamento, terra, stiff, pelvica, remada ou puxada
 { const q = new URLSearchParams(location.search).get('sim'); if (q !== null) setTimeout(() => mostrarSim(EX_S[q] ? q : 'agachamento'), 400); }
 aplicarVis();
-window.__cm = { scene, FIB, fibras, mostrarLista, focar, TEC, mostrarTecidos, tecItem, SIM, EX_S, BRACOS_S, mostrarSim, defLivre, simDef, simMedir, simTabela, MESH, E, abrir, mostrarCreditos, mostrarLivre, mostrarMarcha, enquadrarP, puxPrep, PUX_V, PUX_C, US, JS, LV, irPreset, mudarL, PRESETS_L, get iso() { return isolado; }, regiao, MOV, setAng: a => { MOV.ang = a; movAplicar(); }, entrarMov, padrao, cam, ctl, THREE, AG, entrarAg, POSE, PE: typeof PE !== 'undefined' ? PE : null, mostrarMov, mostrarArt, listaMov, mostrarDesvio, mostrarFerramenta, listaPostura, setK: k => { AG.k = k; agAplicar(); } };
+window.__cm = { scene, renderer, NITIDO, LUZ, luzAplicar, SOMBRA, sol, ARQ, FIB, fibras, mostrarLista, focar, TEC, mostrarTecidos, tecItem, SIM, EX_S, BRACOS_S, mostrarSim, defLivre, simDef, simMedir, simTabela, MESH, E, abrir, mostrarCreditos, mostrarLivre, mostrarMarcha, enquadrarP, puxPrep, PUX_V, PUX_C, US, JS, LV, irPreset, mudarL, PRESETS_L, get iso() { return isolado; }, regiao, MOV, setAng: a => { MOV.ang = a; movAplicar(); }, entrarMov, padrao, cam, ctl, THREE, AG, entrarAg, POSE, PE: typeof PE !== 'undefined' ? PE : null, mostrarMov, mostrarArt, listaMov, mostrarDesvio, mostrarFerramenta, listaPostura, setK: k => { AG.k = k; agAplicar(); } };

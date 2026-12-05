@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cinesiomecânica · Atlas 3D</title>
 <meta name="description" content="Anatomia, cinesiologia e biomecânica em 3D: ossos, músculos, origens e inserções, planos e eixos.">
-<meta name="theme-color" content="#090d18">
+<meta name="theme-color" content="#080c18">
 <script>/* versão escolhida (celular ou computador): aplicada antes de desenhar a página */
 (function(){var v=null;try{var u=new URLSearchParams(location.search).get('versao');if(u)v=/cel/i.test(u)?'cel':'pc';else v=localStorage.getItem('cm-versao');}catch(e){}
 if(v==='cel')document.documentElement.classList.add('cel');window.__versaoSalva=v;})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b1118;--bg2:#121b25;--card:#16212d;--line:#243344;--ink:#eef3f7;--ink2:#a9b6c3;--ink3:#73839a;--ac:#2fd3c6;--or:#ff6b1a;--mus:#c4473c;--osso:#e9e2d2;--ori:#ef4b3f;--ins:#3d8bfd}
+:root{--bg:#0b1118;--bg2:#121b25;--card:#16212d;--line:#243344;--ink:#eef3f7;--ink2:#a9b6c3;--ink3:#939dba;--ac:#3fd8cb;--or:#ff6b1a;--mus:#a63a35;--osso:#e4dac6;--ori:#f0655a;--ins:#5c9dff}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:var(--bg);color:var(--ink);font-family:Poppins,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overflow:hidden}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -47,7 +47,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .oi{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:13.5px;line-height:1.45}
 .oi span{font-weight:600}.oi .o{color:var(--ori)}.oi .e{color:var(--ins)}.oi .n{color:#f4c542}
 .ac{width:100%;border-collapse:collapse;font-size:13px}.ac th,.ac td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}.ac th{color:var(--ink3);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
-.pl{display:inline-block;font-size:11px;padding:1px 7px;border-radius:6px;font-weight:600}.pl.sagital{background:#2fd3c626;color:#2fd3c6}.pl.frontal{background:#ff6b1a26;color:#ff8a45}.pl.transverso{background:#a77bff26;color:#b896ff}
+.pl{display:inline-block;font-size:11px;padding:1px 7px;border-radius:6px;font-weight:600}.pl.sagital{background:#3fd8cb26;color:#3fd8cb}.pl.frontal{background:#ff6b1a26;color:#ff8a45}.pl.transverso{background:#a77bff26;color:#b896ff}
 .acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.acoes button{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:500}.acoes button.pri{background:var(--ac);border-color:var(--ac);color:#05201e}
 .lista button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14px}.lista button i{width:8px;height:8px;border-radius:50%;background:var(--mus);flex:none}.lista button i.os{background:var(--osso)}
 .fontes{font-size:11.5px;color:var(--ink3);line-height:1.5;margin-top:14px}
@@ -87,11 +87,11 @@ body.tirar #c{cursor:crosshair}
 .tecard{margin:10px 0 4px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--k) 14%,transparent),transparent);border:1px solid color-mix(in srgb,var(--k) 45%,transparent)}
 .tecard small{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--k);font-weight:700}.tecard b{display:block;font-size:16px;margin:2px 0 4px}.tecard p{margin:0;font-size:14px}
 .tecard .seg{margin-top:10px}#tecLista button.on{background:#ffffff0d;border-radius:8px}#tecLista button.on .lnome{color:var(--ink);font-weight:700}
-#pB .simcard{display:block;width:100%;text-align:left;margin:0 0 12px;padding:12px 14px;border-radius:16px;border:1px solid #ffb93855;background:linear-gradient(135deg,#ffb9381c,#2fd3c612);color:var(--ink)}
+#pB .simcard{display:block;width:100%;text-align:left;margin:0 0 12px;padding:12px 14px;border-radius:16px;border:1px solid #f7b84b55;background:linear-gradient(135deg,#f7b84b1c,#3fd8cb12);color:var(--ink)}
 #pB .simcard b{display:flex;align-items:center;gap:8px;font-size:15px}#pB .simcard b span{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#1a1203;background:var(--ac);border-radius:999px;padding:2px 8px}
 #pB .simcard small{display:block;margin-top:4px;font-size:12.5px;color:var(--ink2);line-height:1.4}
-.smcmp{background:var(--bg2);border:1px solid #ffb93855;border-radius:14px;padding:10px 12px;margin-top:10px}.smcmp>b{font-size:14px}
-.smcmp .seg button.on{background:#ffb93822}
+.smcmp{background:var(--bg2);border:1px solid #f7b84b55;border-radius:14px;padding:10px 12px;margin-top:10px}.smcmp>b{font-size:14px}
+.smcmp .seg button.on{background:#f7b84b22}
 .pleit{margin-top:10px}.pleit td:last-child,.pleit th:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}.pleit th:last-child{font-weight:500}
 .man{display:grid;grid-template-columns:1fr 1fr;gap:8px}.man>div{background:var(--bg2);border-radius:12px;padding:9px 10px}.man b{font-size:12.5px}.man ul{margin:4px 0 0 16px;font-size:12.5px}
 @media(max-width:420px){.man{grid-template-columns:1fr}}
@@ -116,39 +116,39 @@ body.tirar #c{cursor:crosshair}
 /* ===== identidade: instrumento de medição do movimento =====
    Fundo azul-tinta com malha de papel milimetrado; âmbar = medida, seleção e ação; verde-água = eixos.
    Layout: barra superior (marca, seções, busca), camadas à esquerda, ferramentas num só bloco embaixo, painel à direita (folha inferior no celular). */
-:root{--bg:#090d18;--bg2:#10162a;--card:#141b31;--line:#263153;--ink:#f2f4fa;--ink2:#aeb7cf;--ink3:#7480a0;--ac:#ffb938;--ax:#2fd3c6;--f-d:'Bricolage Grotesque',system-ui,sans-serif;--f-b:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color-scheme:dark}
-html,body{font-family:var(--f-b);background:#090d18}
+:root{--bg:#080c18;--bg2:#19223f;--card:#111830;--line:#2e3a66;--ink:#f3f5fb;--ink2:#c0c8dc;--ink3:#939dba;--ac:#f7b84b;--ax:#3fd8cb;--sel:#3fd8cb;--pop:#222d52;--f-d:'Bricolage Grotesque',system-ui,sans-serif;--f-b:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color-scheme:dark}
+html,body{font-family:var(--f-b);background:#080c18}
 body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:
   linear-gradient(#ffffff06 1px,transparent 1px) 0 0/100% 40px,linear-gradient(90deg,#ffffff06 1px,transparent 1px) 0 0/40px 100%,
   radial-gradient(110% 80% at 50% 36%,#1b2647 0%,#0d1326 52%,#070a13 100%)}
 #c{z-index:1}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-.top{flex-wrap:wrap;gap:6px 14px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:linear-gradient(#090d18f5 60%,#090d1800)}
+.top{flex-wrap:wrap;gap:6px 14px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:linear-gradient(#080c18f5 60%,#080c1800)}
 .marca{display:flex;align-items:center;gap:7px;font-family:var(--f-d);font-weight:800;font-size:19px;letter-spacing:-.035em}.marca i{color:var(--ac)}
 .reg{position:static;flex-direction:row;align-items:center;gap:0;margin-left:6px}
 .reg .chip{background:none;border:0;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:500;color:var(--ink2);backdrop-filter:none;position:relative;white-space:nowrap}
 .reg .chip:hover{color:var(--ink)}
 .reg .chip.on{color:var(--ink);font-weight:600}.reg .chip.on::after{content:"";position:absolute;left:12px;right:12px;bottom:1px;height:2.5px;border-radius:2px;background:var(--ac)}
-.busca input{border-radius:12px;background:#10162acc}
+.busca input{border-radius:12px;background:#19223fcc}
 .chips{top:calc(72px + env(safe-area-inset-top))}
-.chip{background:#141b31d9;font-family:var(--f-b)}
-.chips .chip.on{border-color:#3b4a78;color:var(--ink)}.chips .chip:not(.on){color:var(--ink3)}
-.ferr{background:#141b31e8;border:1px solid var(--line);border-radius:16px;padding:4px;gap:2px;backdrop-filter:blur(10px);box-shadow:0 8px 30px #0007}
+.chip{background:#222d52d9;font-family:var(--f-b)}
+.chips .chip.on{border-color:#4a5a94;color:var(--ink)}.chips .chip:not(.on){color:var(--ink3)}
+.ferr{background:#222d52e8;border:1px solid var(--line);border-radius:16px;padding:4px;gap:2px;backdrop-filter:blur(10px);box-shadow:0 8px 30px #0007}
 .ferr .chip{background:none;border:0;border-radius:12px;backdrop-filter:none}
 .ferr .chip.on{background:var(--ac);color:#1a1203}
-.movbar{background:none;border:0;box-shadow:none;padding:0;gap:6px;backdrop-filter:none}.movbar.ferr{bottom:calc(14px + env(safe-area-inset-bottom))}.movbar .chip{background:#141b31e8;border:1px solid var(--line);border-radius:999px}.movbar .chip.on{background:var(--ac);border-color:var(--ac)}
-.painel{background:#141b31f7;backdrop-filter:blur(14px)}
+.movbar{background:none;border:0;box-shadow:none;padding:0;gap:6px;backdrop-filter:none}.movbar.ferr{bottom:calc(14px + env(safe-area-inset-bottom))}.movbar .chip{background:#222d52e8;border:1px solid var(--line);border-radius:999px}.movbar .chip.on{background:var(--ac);border-color:var(--ac)}
+.painel{background:#111830f7;backdrop-filter:blur(14px)}
 .p-h{position:relative;cursor:default}
 .p-h h2{font-family:var(--f-d);font-weight:700;font-size:21px;letter-spacing:-.025em;text-wrap:balance}
 .p-b h3{display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:11.5px;margin:18px 0 6px}.p-b h3::before{content:"";width:14px;height:2px;border-radius:2px;background:var(--ac);flex:none}
-.tag{background:#ffb93822;color:var(--ac)}
+.tag{background:#f7b84b22;color:var(--ac)}
 .acoes button.pri{color:#1a1203;font-weight:600}
 .mv-ang b,.kp b,.pq b,.carga b,.pctl-t output{font-family:var(--f-d)}
 .mv-ang b{color:var(--ac)}
-.seg button.on{border-color:var(--ac);color:var(--ac);background:#ffb93814}
+.seg button.on{border-color:var(--ac);color:var(--ac);background:#f7b84b14}
 .sug{border-radius:12px}
-.toast{background:#141b31f2}
-#rot span{background:#090d18d9;border:1px solid #ffffff14;font-variant-numeric:tabular-nums}
+.toast{background:#222d52f2}
+#rot span{background:#080c18d9;border:1px solid #ffffff14;font-variant-numeric:tabular-nums}
 .barra i{background:var(--ac)}
 @media(max-width:899px){
   .marca{font-size:17px}.busca{max-width:none}
@@ -163,7 +163,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 }
 
 /* ===== seletor de versão ===== */
-.vbtn{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:#10162acc;display:grid;place-items:center;color:var(--ink2)}.vbtn:hover{color:var(--ac);border-color:var(--ac)}
+.vbtn{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:#19223fcc;display:grid;place-items:center;color:var(--ink2)}.vbtn:hover{color:var(--ac);border-color:var(--ac)}
 .versao{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:#070a13e8;backdrop-filter:blur(8px)}.versao[hidden]{display:none}
 .v-box{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px 20px 20px;box-shadow:0 30px 80px #000a}
 .v-marca{font-family:var(--f-d);font-weight:800;font-size:16px;letter-spacing:-.03em;color:var(--ink2)}.v-marca span{color:var(--ac)}
@@ -177,10 +177,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 @media(max-width:460px){.v-op{grid-template-columns:1fr}.v-op button{flex-direction:row;flex-wrap:wrap;align-items:center}.v-op svg{width:64px;height:44px;margin:0}.v-op b{flex:1}.v-op span{flex-basis:100%}}
 /* ===== versão celular ===== */
 .tabbar{display:none}
-html.cel .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;justify-content:space-around;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#0b1020f2;border-top:1px solid var(--line);backdrop-filter:blur(10px)}
+html.cel .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;justify-content:space-around;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#111830f5;border-top:1px solid var(--line);backdrop-filter:blur(10px)}
 html.cel .tabbar button{flex:1;max-width:110px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--ink3);padding:4px 0;border-radius:12px}
 html.cel .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-html.cel .tabbar button.on{color:var(--ac)}html.cel .tabbar button.on svg{filter:drop-shadow(0 0 6px #ffb93866)}
+html.cel .tabbar button.on{color:var(--ac)}html.cel .tabbar button.on svg{filter:drop-shadow(0 0 6px #f7b84b66)}
 html.cel .top{flex-wrap:nowrap;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
 html.cel .marca{font-size:17px}html.cel .reg{display:none}html.cel .busca{flex:1;max-width:none}html.cel .busca input{padding:10px 12px 10px 34px;font-size:15px}
 html.cel .chips{top:calc(58px + env(safe-area-inset-top));left:0;right:0;padding:0 12px;flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:6px}html.cel .chips::-webkit-scrollbar{display:none}
@@ -207,13 +207,13 @@ html.cel #rot span{font-size:11.5px}
 .p-b a{color:var(--ac);text-underline-offset:2px}
 /* ===== modo aula: para projetor, TV ou notebook espelhado ===== */
 html.aula .busca,html.aula .cred,html.aula .dica,html.aula #bVersao{display:none!important}
-#aulaBar{display:none;position:fixed;left:12px;top:calc(300px + env(safe-area-inset-top));flex-direction:column;align-items:stretch;z-index:8;gap:2px;padding:4px;background:#141b31f0;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 30px #0008;backdrop-filter:blur(10px)}
+#aulaBar{display:none;position:fixed;left:12px;top:calc(300px + env(safe-area-inset-top));flex-direction:column;align-items:stretch;z-index:8;gap:2px;padding:4px;background:#222d52f0;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 30px #0008;backdrop-filter:blur(10px)}
 html.aula #aulaBar{display:flex}
 #aulaBar button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:12px;font-size:13.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
 #aulaBar button:hover{color:var(--ink);background:#ffffff0d}#aulaBar button.on{background:var(--ac);color:#1a1203}
 #aulaBar button.sair{color:var(--ink)}#aulaBar kbd{font:inherit;font-size:11px;opacity:.6;border:1px solid currentColor;border-radius:5px;padding:0 4px}
-#bAula{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:#10162acc;font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap}
-#bAula:hover{color:var(--ink);border-color:#3b4a78}html.aula #bAula{background:var(--ac);border-color:var(--ac);color:#1a1203}
+#bAula{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:#19223fcc;font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap}
+#bAula:hover{color:var(--ink);border-color:#4a5a94}html.aula #bAula{background:var(--ac);border-color:var(--ac);color:#1a1203}
 html.aula #rot span{font-size:18px;padding:3px 10px;border-radius:9px}
 #laser{position:fixed;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;pointer-events:none;z-index:30;display:none;background:radial-gradient(circle,#fff 0 12%,#ff2d2d 22%,#ff2d2dcc 38%,#ff2d2d33 60%,transparent 72%);box-shadow:0 0 22px 6px #ff2d2d66}
 html.laser #laser{display:block}html.laser #c{cursor:none}
@@ -253,7 +253,7 @@ html.laser #laser{display:block}html.laser #c{cursor:none}
   <button class="chip on" data-c="ossos" style="--k:var(--osso)"><i></i>Ossos</button>
   <button class="chip on" data-c="musculos" style="--k:var(--mus)"><i></i>Músculos</button>
   <button class="chip" data-c="insercoes" style="--k:linear-gradient(90deg,var(--ori) 50%,var(--ins) 50%)"><i></i>Origem e inserção</button>
-  <button class="chip" id="bFibras" hidden style="--k:repeating-linear-gradient(60deg,#c4473c 0 2px,#f0a79c 2px 4px)" title="Mostrar a direção das fibras de cada músculo"><i></i>Fibras</button>
+  <button class="chip" id="bFibras" hidden style="--k:repeating-linear-gradient(60deg,#a63a35 0 2px,#f0a79c 2px 4px)" title="Mostrar a direção das fibras de cada músculo"><i></i>Fibras</button>
   <button class="chip" data-c="articulacoes" style="--k:#d9c27a"><i></i>Ligamentos</button>
 </div>
 <div class="ferr" id="ferr">
@@ -338,8 +338,8 @@ try {
     b.onclick = () => {
       if (document.getElementById('contaBox')) return document.getElementById('contaBox').remove();
       const m = document.createElement('div'); m.id = 'contaBox';
-      m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;z-index:50;background:#141b31;border:1px solid #263153;border-radius:16px;padding:14px 16px;box-shadow:0 14px 40px #000a;font-size:14px;min-width:220px;color:#f2f4fa';
-      m.innerHTML = '<div style="color:#7480a0;font-size:12px">Conectado como</div><div style="font-weight:600;margin:2px 0 12px;word-break:break-all"></div><button type="button" style="width:100%;padding:10px;border-radius:12px;background:#ffb938;color:#1a1203;font-weight:700">Sair da conta</button>';
+      m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;z-index:50;background:#222d52;border:1px solid #2e3a66;border-radius:16px;padding:14px 16px;box-shadow:0 14px 40px #000a;font-size:14px;min-width:220px;color:#f3f5fb';
+      m.innerHTML = '<div style="color:#939dba;font-size:12px">Conectado como</div><div style="font-weight:600;margin:2px 0 12px;word-break:break-all"></div><button type="button" style="width:100%;padding:10px;border-radius:12px;background:#f7b84b;color:#1a1203;font-weight:700">Sair da conta</button>';
       m.children[1].textContent = u.email; m.querySelector('button').onclick = () => sair('/');
       document.body.appendChild(m);
       setTimeout(() => addEventListener('pointerdown', function f(e) { if (!m.contains(e.target) && e.target !== b) { m.remove(); removeEventListener('pointerdown', f, true); } }, true), 0);
@@ -352,20 +352,20 @@ try {
       const fim = new Date(a.valido_ate), resta = fim - Date.now(), dias = Math.max(1, Math.ceil(resta / 864e5));
       const quando = fim.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
       const t = document.createElement('button'); t.type = 'button'; t.id = 'bTeste';
-      t.style.cssText = 'flex:none;height:38px;padding:0 12px;border-radius:12px;border:1px solid #2fd3c666;background:#2fd3c61a;color:#2fd3c6;font:700 13px/1 "Instrument Sans",system-ui,sans-serif;white-space:nowrap;cursor:pointer';
+      t.style.cssText = 'flex:none;height:38px;padding:0 12px;border-radius:12px;border:1px solid #3fd8cb66;background:#3fd8cb1a;color:#3fd8cb;font:700 13px/1 "Instrument Sans",system-ui,sans-serif;white-space:nowrap;cursor:pointer';
       t.textContent = resta < 864e5 ? 'Teste: último dia' : 'Teste: ' + dias + ' dias';
       if (innerWidth < 600) {
         // no celular o topo não tem espaço: o aviso vira um selo no botão da conta e um bloco dentro do menu dela
         const s = document.createElement('span'); s.textContent = resta < 864e5 ? 'hoje' : dias + 'd';
-        s.style.cssText = 'position:absolute;top:-6px;right:-6px;min-width:20px;height:18px;padding:0 5px;border-radius:9px;background:#2fd3c6;color:#04201d;font:800 11px/18px "Instrument Sans",system-ui,sans-serif;text-align:center;pointer-events:none';
+        s.style.cssText = 'position:absolute;top:-6px;right:-6px;min-width:20px;height:18px;padding:0 5px;border-radius:9px;background:#3fd8cb;color:#04201d;font:800 11px/18px "Instrument Sans",system-ui,sans-serif;text-align:center;pointer-events:none';
         b.style.position = 'relative'; b.style.overflow = 'visible'; b.appendChild(s); b.title = 'Minha conta · teste grátis até ' + quando;
         const abrir = b.onclick;
         b.onclick = () => {
           abrir();
           const m = document.getElementById('contaBox'); if (!m) return;
           const x = document.createElement('div');
-          x.style.cssText = 'margin:0 0 12px;padding:12px;border-radius:12px;background:#2fd3c614;border:1px solid #2fd3c655;max-width:260px';
-          x.innerHTML = '<div style="font-weight:700;color:#2fd3c6">Teste grátis</div><div style="color:#aeb7cf;margin:3px 0 10px;font-size:13px;line-height:1.45">Vai até <b style="color:#f2f4fa"></b>. Sem cobrança no fim: o acesso só para.</div><a href="/#planos" style="display:block;text-align:center;padding:9px;border-radius:10px;border:1px solid #ffb938;color:#ffb938;font-weight:700;text-decoration:none">Ver os planos</a>';
+          x.style.cssText = 'margin:0 0 12px;padding:12px;border-radius:12px;background:#3fd8cb14;border:1px solid #3fd8cb55;max-width:260px';
+          x.innerHTML = '<div style="font-weight:700;color:#3fd8cb">Teste grátis</div><div style="color:#c0c8dc;margin:3px 0 10px;font-size:13px;line-height:1.45">Vai até <b style="color:#f3f5fb"></b>. Sem cobrança no fim: o acesso só para.</div><a href="/#planos" style="display:block;text-align:center;padding:9px;border-radius:10px;border:1px solid #f7b84b;color:#f7b84b;font-weight:700;text-decoration:none">Ver os planos</a>';
           x.querySelector('b').textContent = quando; m.insertBefore(x, m.querySelector('button'));
         };
         return;
@@ -374,8 +374,8 @@ try {
       t.onclick = () => {
         const old = document.getElementById('testeBox'); if (old) return old.remove();
         const m = document.createElement('div'); m.id = 'testeBox';
-        m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;left:auto;z-index:50;max-width:300px;background:#141b31;border:1px solid #263153;border-radius:16px;padding:16px;box-shadow:0 14px 40px #000a;font:14px/1.45 "Instrument Sans",system-ui,sans-serif;color:#f2f4fa';
-        m.innerHTML = '<div style="font-weight:700;font-size:15px">Seu teste grátis</div><div style="color:#aeb7cf;margin:4px 0 12px">Vai até <b style="color:#f2f4fa"></b>. Sem cobrança no fim: o acesso só para. Para continuar com tudo, escolha um plano com este mesmo e-mail.</div><a href="/#planos" style="display:block;text-align:center;padding:11px;border-radius:12px;background:#ffb938;color:#1a1203;font-weight:700;text-decoration:none">Ver os planos</a>';
+        m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;left:auto;z-index:50;max-width:300px;background:#222d52;border:1px solid #2e3a66;border-radius:16px;padding:16px;box-shadow:0 14px 40px #000a;font:14px/1.45 "Instrument Sans",system-ui,sans-serif;color:#f3f5fb';
+        m.innerHTML = '<div style="font-weight:700;font-size:15px">Seu teste grátis</div><div style="color:#c0c8dc;margin:4px 0 12px">Vai até <b style="color:#f3f5fb"></b>. Sem cobrança no fim: o acesso só para. Para continuar com tudo, escolha um plano com este mesmo e-mail.</div><a href="/#planos" style="display:block;text-align:center;padding:11px;border-radius:12px;background:#f7b84b;color:#1a1203;font-weight:700;text-decoration:none">Ver os planos</a>';
         m.querySelector('b').textContent = quando; document.body.appendChild(m);
         setTimeout(() => addEventListener('pointerdown', function f(e) { if (!m.contains(e.target) && e.target !== t) { m.remove(); removeEventListener('pointerdown', f, true); } }, true), 0);
       };
@@ -383,7 +383,7 @@ try {
     }).catch(() => { });
     await import('./app.js');
   }
-} catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;background:#090d18;color:#f2f4fa;font:16px system-ui;z-index:99;text-align:center;padding:24px">Não foi possível carregar o conteúdo.<br>Verifique sua conexão e tente de novo.<br><br><a href="/entrar/" style="color:#ffb938">Entrar de novo</a></div>'); }
+} catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;background:#080c18;color:#f3f5fb;font:16px system-ui;z-index:99;text-align:center;padding:24px">Não foi possível carregar o conteúdo.<br>Verifique sua conexão e tente de novo.<br><br><a href="/entrar/" style="color:#f7b84b">Entrar de novo</a></div>'); }
 </script>
 </body>
 </html>
