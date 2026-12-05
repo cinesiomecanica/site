@@ -126,6 +126,10 @@ const ARQ = {
   'Rectus femoris muscle': ['bi', 13.9, 'ant'], 'Vastus lateralis muscle': ['uni', 18.4, 'ant', 'med'], 'Vastus medialis muscle': ['uni', 29.6, 'ant', 'lat'],
   'Medial head of gastrocnemius': ['uni', 9.9, 'post', 'lat'], 'Lateral head of gastrocnemius': ['uni', 12.0, 'post', 'med'], 'Soleus muscle': ['multi', 28.3, 'post'],
   'Extensor digitorum longus': ['uni', 10.8, 'ant', 'med'],
+  // lote 2 (05/12): posteriores da coxa e perna
+  'Long head of biceps femoris': ['uni', 11.6, 'post', 'lat'], 'Short head of biceps femoris': ['uni', 12.3, 'post', 'lat'], 'Semimembranosus muscle': ['uni', 15.1, 'post', 'med'],
+  'Tibialis anterior muscle': ['bi', 9.6, 'ant'], 'Extensor hallucis longus': ['uni', 9.4, 'ant', 'med'], 'Fibularis longus muscle': ['bi', 14.1, 'ant'], 'Fibularis brevis muscle': ['uni', 11.5, 'post', 'lat'],
+  'Flexor hallucis longus': ['bi', 16.9, 'post'], 'Flexor digitorum longus': ['uni', 13.6, 'post', 'lat'], 'Tibialis posterior muscle': ['bi', 13.7, 'post'],
 };
 // Fibras e arquitetura nas fichas (lote 1: quadril, coxa e perna). Ângulo de penação: Ward et al. (2009), tabela 3. Tipo e direção: Moore; Neumann.
 // [tipo, ângulo em graus, direção das fibras, o que isso muda no movimento e na força]
