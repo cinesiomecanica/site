@@ -26,7 +26,13 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 // versão celular: menos pixels por quadro (o celular esquenta menos e a bateria dura mais)
 const CEL = () => document.documentElement.classList.contains('cel');
-const ajustarPixels = () => renderer.setPixelRatio(Math.min(devicePixelRatio, CEL() ? 1.25 : 2));   // celular em movimento: leve; parado, a imagem é refeita na resolução cheia (NITIDO)
+// qualidade no computador: 0 = completa; 1 = leve enquanto mexe (menos pixels, fibras simples, sem oclusão ao vivo) e nítida ao parar; 2 = mais leve ainda.
+// Sobe sozinha quando o aparelho não dá conta (quadros lentos seguidos); o botão "Leve" liga e desliga à mão. ?qual=0, 1 ou 2 força um nível.
+const QUAL = (() => { const q = { n: 0, auto: true, c: 0, t: 0, desde: 6000, k: 0 };
+  try { const u = new URLSearchParams(location.search).get('qual'); if (u !== null && /^[012]$/.test(u)) { q.n = +u; q.auto = false; return q; }
+    const s = JSON.parse(localStorage.getItem('cm-qual') || 'null'); if (s && (s.man || Date.now() - s.t < 3 * 864e5)) { q.n = s.n | 0; q.auto = !s.man; } } catch (e) {}
+  return q; })();
+const ajustarPixels = () => renderer.setPixelRatio(CEL() ? Math.min(devicePixelRatio, 1.25) : QUAL.n === 2 ? Math.min(devicePixelRatio, 1) * 0.62 : QUAL.n === 1 ? Math.min(devicePixelRatio, 1) * 0.8 : Math.min(devicePixelRatio, 2));   // celular em movimento: leve; parado, a imagem é refeita na resolução cheia (NITIDO)
 ajustarPixels();
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);   // o fundo vem do CSS (gradiente + malha)
@@ -53,7 +59,7 @@ canvas.addEventListener('webglcontextlost', () => { if (NITIDO.on) { NITIDO.pode
 ctl.addEventListener('start', () => { SOMBRA.arrastando = true; }); ctl.addEventListener('end', () => { SOMBRA.arrastando = false; sujar(30); });
 function luzSegue() {
   const az = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z); let d = az - SOMBRA.az; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 0.003) return false;
-  const leve = CEL() || SOMBRA.lento; if (leve && (SOMBRA.arrastando || performance.now() - SOMBRA.mov < 220)) return false;   // no celular a luz (e a sombra) só se acomoda com a câmera parada
+  const leve = CEL() || SOMBRA.lento || QUAL.n > 0; if (leve && (SOMBRA.arrastando || performance.now() - SOMBRA.mov < 220)) return false;   // no celular a luz (e a sombra) só se acomoda com a câmera parada
   SOMBRA.az += !leve || Math.abs(d) < 0.03 ? d : d * 0.35;
   const a = SOMBRA.az + 0.54, b = SOMBRA.az - 2.47; sol.position.set(Math.sin(a) * 2.92, SOMBRA.on ? 3.9 : 3, Math.cos(a) * 2.92); rim.position.set(Math.sin(b) * 3.2, 2, Math.cos(b) * 3.2);
   SOMBRA.suja = true; return true;
@@ -126,7 +132,45 @@ const ARQ = {
   'Rectus femoris muscle': ['bi', 13.9, 'ant'], 'Vastus lateralis muscle': ['uni', 18.4, 'ant', 'med'], 'Vastus medialis muscle': ['uni', 29.6, 'ant', 'lat'],
   'Medial head of gastrocnemius': ['uni', 9.9, 'post', 'lat'], 'Lateral head of gastrocnemius': ['uni', 12.0, 'post', 'med'], 'Soleus muscle': ['multi', 28.3, 'post'],
   'Extensor digitorum longus': ['uni', 10.8, 'ant', 'med'],
+  // lote 2 (05/12): posteriores da coxa e perna
+  'Long head of biceps femoris': ['uni', 11.6, 'post', 'lat'], 'Short head of biceps femoris': ['uni', 12.3, 'post', 'lat'], 'Semimembranosus muscle': ['uni', 15.1, 'post', 'med'],
+  'Tibialis anterior muscle': ['bi', 9.6, 'ant'], 'Extensor hallucis longus': ['uni', 9.4, 'ant', 'med'], 'Fibularis longus muscle': ['bi', 14.1, 'ant'], 'Fibularis brevis muscle': ['uni', 11.5, 'post', 'lat'],
+  'Flexor hallucis longus': ['bi', 16.9, 'post'], 'Flexor digitorum longus': ['uni', 13.6, 'post', 'lat'], 'Tibialis posterior muscle': ['bi', 13.7, 'post'],
 };
+// Fibras e arquitetura nas fichas (lote 1: quadril, coxa e perna). Ângulo de penação: Ward et al. (2009), tabela 3. Tipo e direção: Moore; Neumann.
+// [tipo, ângulo em graus, direção das fibras, o que isso muda no movimento e na força]
+const FIBTXT = {
+  'Psoas major': ['Fusiforme', 10.6, 'Descem das vértebras lombares, para baixo, para fora e um pouco para a frente, passam na frente do quadril e chegam ao trocanter menor.', 'Como a linha das fibras passa à frente do eixo do quadril, encurtar o músculo traz a coxa para a frente (flexão). Fibras longas e quase alinhadas com o tendão: grande amplitude de encurtamento.'],
+  'Iliacus muscle': ['Em leque (convergente)', 14.3, 'Saem abertas de toda a fossa ilíaca e convergem para baixo e para dentro, juntando-se ao tendão do psoas.', 'Uma origem larga concentra a força de muitas fibras num tendão estreito. A direção para baixo, à frente do quadril, faz dele um flexor do quadril.'],
+  'Gluteus maximus muscle': ['Feixes paralelos e grossos, oblíquos', 21.9, 'Descem em diagonal, de cima e de dentro (ílio, sacro, cóccix) para baixo e para fora (trato iliotibial e tuberosidade glútea).', 'A diagonal passa atrás do quadril: estende e roda a coxa para fora. As fibras de cima passam acima do eixo de abdução e ajudam a abduzir; as de baixo passam abaixo e ajudam a aduzir.'],
+  'Gluteus medius muscle': ['Em leque (convergente)', 20.5, 'Convergem da face externa do ílio para o trocanter maior: as da frente descem para trás, as do meio descem retas, as de trás descem para a frente.', 'As fibras do meio puxam o trocanter para cima: abdução e sustentação da pelve no apoio de um pé só. As da frente ajudam a rodar a coxa para dentro; as de trás, para fora.'],
+  'Sartorius muscle': ['Em fita (fibras paralelas)', 1.3, 'Fibras muito longas e paralelas, que cruzam a coxa em diagonal, de cima e de fora (espinha ilíaca anterossuperior) para baixo e para dentro (pata de ganso).', 'Fibras longas e paralelas: pouca força, muita amplitude e velocidade. A diagonal explica a combinação de flexão, abdução e rotação lateral do quadril com flexão do joelho.'],
+  'Rectus femoris muscle': ['Bipenado', 13.9, 'As fibras saem dos dois lados de um tendão central e descem inclinadas para fora e para dentro, como uma pena.', 'Fibras curtas e muitas lado a lado: muita força num músculo estreito. Como cruza o quadril e o joelho, a força rende mais quando o quadril não está muito flexionado.'],
+  'Vastus lateralis muscle': ['Unipenado', 18.4, 'Descem do fêmur para baixo, para a frente e para dentro, em direção ao tendão do quadríceps e à borda lateral da patela.', 'A inclinação junta muitas fibras na mesma área: é a parte mais forte do quadríceps. A direção puxa a patela para cima e um pouco para fora.'],
+  'Vastus medialis muscle': ['Unipenado', 29.6, 'Descem para baixo, para a frente e para fora. As fibras mais baixas são quase horizontais (parte oblíqua) e chegam à borda medial da patela.', 'As fibras oblíquas de baixo puxam a patela para dentro e equilibram a tração do vasto lateral, mantendo a patela no sulco do fêmur.'],
+  'Vastus intermedius muscle': ['Unipenado, com fibras quase alinhadas ao fêmur', 4.5, 'Descem quase retas pela frente do fêmur até a face profunda do tendão do quadríceps.', 'A tração é reta para cima sobre a patela: extensão pura do joelho, sem desviar a patela para os lados.'],
+  'Gracilis muscle': ['Em fita (fibras paralelas)', 8.2, 'Fibras longas e paralelas, que descem retas pela face medial da coxa, do púbis à pata de ganso.', 'Fibras longas: pouca força e muita amplitude. A linha passa por dentro do quadril (adução) e atrás do joelho (flexão e rotação medial da perna).'],
+  'Adductor longus': ['Em leque (triangular)', 7.1, 'Abrem-se a partir de um tendão estreito no púbis e descem para fora e para trás até o terço médio da linha áspera.', 'A direção para dentro e para cima aproxima a coxa da linha média (adução). Com a coxa estendida ajuda a flexionar; com a coxa muito flexionada ajuda a estender.'],
+  'Adductor brevis': ['Em leque (triangular)', 6.1, 'Descem do púbis para fora e para trás até a parte alta da linha áspera, por trás do adutor longo.', 'Fibras curtas e mais horizontais que as do adutor longo: adução, com ajuda na flexão do quadril.'],
+  'Adductor magnus': ['Em leque, com duas partes', 15.5, 'Parte adutora: fibras de cima quase horizontais e as seguintes cada vez mais inclinadas, até a linha áspera. Parte isquiocondilar: fibras quase verticais, do túber isquiático ao tubérculo do adutor.', 'As fibras oblíquas aduzem. As verticais passam atrás do quadril e trabalham como os posteriores da coxa: estendem o quadril, com força no agachamento profundo.'],
+  'Long head of biceps femoris': ['Unipenado', 11.6, 'Descem do túber isquiático para baixo e para fora, inclinadas em relação ao tendão, até a cabeça da fíbula.', 'Passa atrás do quadril e do joelho: estende o quadril e flexiona o joelho. Por chegar ao lado de fora da perna, roda a perna para fora com o joelho flexionado.'],
+  'Short head of biceps femoris': ['Unipenado', 12.3, 'Saem da linha áspera e descem para baixo e para fora até o tendão comum do bíceps femoral.', 'Só cruza o joelho: flexiona e roda a perna para fora, sem agir no quadril.'],
+  'Semitendinosus muscle': ['Fusiforme, com uma interseção tendínea no meio', 12.9, 'Fibras longas, que descem quase retas do túber isquiático; o ventre termina cedo num tendão comprido até a pata de ganso.', 'Fibras longas: grande amplitude e velocidade. Passa atrás do quadril e do joelho e chega por dentro da tíbia: estende o quadril, flexiona o joelho e roda a perna para dentro.'],
+  'Semimembranosus muscle': ['Unipenado', 15.1, 'Fibras curtas e inclinadas, presas a uma membrana tendínea larga que desce do túber isquiático.', 'Fibras curtas e numerosas: mais força e menos amplitude que o semitendíneo, com as mesmas ações.'],
+  'Tibialis anterior muscle': ['Bipenado (tendão central)', 9.6, 'Descem da face lateral da tíbia e da membrana interóssea, inclinadas para um tendão central que cruza o tornozelo pela frente e por dentro.', 'O tendão passa à frente do eixo do tornozelo e por dentro do eixo subtalar: dorsiflexão e inversão do pé.'],
+  'Extensor hallucis longus': ['Unipenado', 9.4, 'Saem da fíbula e da membrana interóssea e descem inclinadas, para a frente e para dentro, até o tendão.', 'O tendão passa à frente do tornozelo e segue até o hálux: estende o hálux e ajuda na dorsiflexão.'],
+  'Extensor digitorum longus': ['Unipenado', 10.8, 'Descem da tíbia e da fíbula inclinadas para um tendão que fica na borda anterior do músculo.', 'O tendão passa à frente do tornozelo e se divide em quatro: estende os dedos e ajuda na dorsiflexão.'],
+  'Fibularis longus muscle': ['Bipenado', 14.1, 'Descem da cabeça e da face lateral da fíbula, inclinadas para um tendão que passa atrás do maléolo lateral e cruza a planta do pé.', 'O tendão passa atrás do eixo do tornozelo e por fora do eixo subtalar: eversão e flexão plantar. Ao cruzar a planta, abaixa o primeiro metatarsal e sustenta os arcos.'],
+  'Fibularis brevis muscle': ['Penado', 11.5, 'Descem da metade inferior da fíbula, inclinadas, para o tendão que passa atrás do maléolo lateral até a base do quinto metatarsal.', 'Mesma linha de tração lateral do fibular longo, mais curta: eversão do pé.'],
+  'Medial head of gastrocnemius': ['Unipenado', 9.9, 'Fibras curtas, que descem inclinadas da aponeurose superficial (de trás) para a aponeurose profunda (da frente), que continua no tendão do calcâneo.', 'Muitas fibras curtas lado a lado: força alta para empurrar o chão. Como cruza o joelho, perde força na flexão plantar com o joelho flexionado.'],
+  'Lateral head of gastrocnemius': ['Unipenado', 12.0, 'Mesma disposição da cabeça medial, com fibras um pouco mais longas e ventre menor.', 'Flexão plantar e ajuda na flexão do joelho; menos força que a cabeça medial.'],
+  'Soleus muscle': ['Multipenado', 28.3, 'Fibras muito curtas e bem inclinadas, presas a várias lâminas tendíneas dentro do músculo, que se juntam no tendão do calcâneo.', 'É o desenho que mais junta fibras em paralelo: o músculo de maior capacidade de força da perna. Não cruza o joelho, então trabalha igual com o joelho estendido ou flexionado.'],
+  'Flexor hallucis longus': ['Bipenado', 16.9, 'Descem da fíbula, inclinadas dos dois lados de um tendão central que passa atrás do maléolo medial e segue pela planta até o hálux.', 'Flexiona o hálux e ajuda na flexão plantar; importante na impulsão final da marcha.'],
+  'Flexor digitorum longus': ['Unipenado', 13.6, 'Descem da face posterior da tíbia, inclinadas, para um tendão que passa atrás do maléolo medial.', 'Flexiona os quatro dedos menores e ajuda na flexão plantar e na inversão.'],
+  'Tibialis posterior muscle': ['Bipenado', 13.7, 'Descem da tíbia, da fíbula e da membrana interóssea, inclinadas para um tendão central que passa atrás do maléolo medial.', 'O tendão passa por dentro do eixo subtalar e chega ao navicular: inversão do pé e sustentação do arco longitudinal medial.'],
+};
+const fibFicha = b => { const f = FIBTXT[b]; if (!f) return ''; const pen = f[1] >= 8;
+  return `<h3>Fibras e arquitetura</h3><p><span class="tag">${esc(f[0])}</span> <small style="color:var(--ink3)">ângulo de penação ≈ ${String(f[1]).replace('.', ',')}°</small></p><p><b>Direção das fibras.</b> ${esc(f[2])}</p><p><b>O que isso muda.</b> ${esc(f[3])}</p><p style="color:var(--ink3);font-size:.86em">${pen ? 'Fibras inclinadas em relação ao tendão cabem em maior número no mesmo volume: mais força, menos amplitude de encurtamento.' : 'Fibras quase alinhadas com o tendão: menos força por volume, mais amplitude e velocidade de encurtamento.'} Ângulo medido em repouso, em peças anatômicas (Ward et al., 2009).</p>`; };
 const TENDAO = /tendon|aponeurosis|Iliotibial tract|Linea alba|ligament|intermuscular septum|Iliopectineal arch/i;
 const CARTILAGEM = /cartilage|disc\b|meniscus|labrum|symphysis/i;
 // sombra de contato gravada no modelo (1 byte por vértice, calculada fora do navegador): o quanto cada ponto fica encoberto pelos vizinhos
@@ -138,7 +182,7 @@ async function sombraDados() {
     const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), base = 8 + nh;
     for (const n in MESH) { const m = MESH[n], g = m.geometry; if (!g || !g.attributes.position || m.userData.camada === 'insercoes') continue; const c = H[n], nv = g.attributes.position.count;
       const a = c && c[1] === nv ? new Uint8Array(buf, base + 2 * c[0], 2 * nv) : new Uint8Array(2 * nv).fill(255); g.setAttribute('sbV', new THREE.BufferAttribute(a, 2, true)); }
-    let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on; } catch (e) {}
+    let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on && QUAL.n === 0; } catch (e) {}
     for (const [n, cl] of cls) { const at = MESH[n] && MESH[n].geometry.attributes.sbV; if (at) cl.geometry.setAttribute('sbV', at); }
     SB.u.value.set(1, vivo ? 0.42 : 0.6); sujar(4);   // no computador já existe a oclusão calculada ao vivo: a gravada entra mais leve
   } catch (e) { console.warn('sombra de contato', e); }
@@ -352,6 +396,7 @@ function abrir(nome) {
     h += `<p>${esc(inf.resumo)}</p>`;
     if (inf.origem) h += `<h3>Origem, inserção e inervação</h3><div class="oi"><span class="o">Origem</span><div>${esc(inf.origem)}</div><span class="e">Inserção</span><div>${esc(inf.insercao)}</div><span class="n">Inervação</span><div>${esc(inf.inervacao)}</div></div>`;
     if (inf.acoes) h += `<h3>Ações</h3><table class="ac"><tr><th>Movimento</th><th>Plano</th><th>Eixo</th></tr>${inf.acoes.map(a => `<tr><td><b>${esc(a.movimento)}</b><br><small style="color:var(--ink3)">${esc(a.articulacao)}</small></td><td>${a.plano.split('/').map(p => `<span class="pl ${p}">${esc(p)}</span>`).join(' ')}</td><td>${esc(a.eixo)}</td></tr>`).join('')}</table>`;
+    h += fibFicha(base);
     if (inf.notas) h += `<h3>${inf.tipo === 'osso' ? 'Pontos importantes' : 'Na prática'}</h3><p>${esc(inf.notas)}</p>`;
   } else if (e.c === 'insercoes') {
     h += `<p>Área em que o músculo se prende ao osso: <b style="color:${e.t === 'origem' ? 'var(--ori)' : 'var(--ins)'}">${e.t}</b>. Na origem fica a parte que normalmente se move menos; na inserção, a que mais se move.</p>`;
@@ -361,7 +406,7 @@ function abrir(nome) {
   h += `<div class="acoes">`;
   if (e.c === 'musculos') h += `<button class="pri" data-a="oi">Ver origem e inserção</button>`;
   h += `<button data-a="iso">${isolado ? 'Mostrar todos' : 'Isolar'}</button><button data-a="ocu">Tirar</button></div>`;
-  if (inf && inf.fontes) h += `<div class="fontes">Fontes: ${inf.fontes.map(esc).join(' · ')}</div>`;
+  if (inf && inf.fontes) h += `<div class="fontes">Fontes: ${inf.fontes.map(esc).join(' · ')}${FIBTXT[base] ? ' · Ward, Eng, Smallwood e Lieber (2009). Are current measurements of lower extremity muscle architecture accurate? Clin Orthop Relat Res 467:1074-82.' : ''}</div>`;
   $('pB').innerHTML = h; $('painel').classList.add('on'); $('pB').scrollTop = 0; painelAberto = true; resize(); lstVoltar();
   $('pB').querySelector('.acoes').onclick = async ev => {
     const a = ev.target.closest('button'); if (!a) return;
@@ -4120,17 +4165,33 @@ renderer.setAnimationLoop(() => {
   if (luzSegue()) sujar(2);
   if (!voando && !posando && suja <= 0) {
     // celular: enquanto mexe, desenha leve; meio segundo depois de parar, redesenha uma vez na resolução cheia da tela (imagem parada nítida)
-    if (CEL() && NITIDO.pode && !NITIDO.on && NITIDO.t && performance.now() - NITIDO.t > 450 && !MOV.on && !AG.on) { NITIDO.on = true; FIB.leve.value = 0; renderer.setPixelRatio(Math.min(devicePixelRatio, 3)); renderer.render(scene, cam); }
-    return;
+    if ((CEL() ? !MOV.on && !AG.on : QUAL.n > 0) && NITIDO.pode && !NITIDO.on && NITIDO.t && performance.now() - NITIDO.t > (CEL() ? 450 : 260)) { NITIDO.on = true; FIB.leve.value = 0; renderer.setPixelRatio(Math.min(devicePixelRatio, CEL() ? 3 : QUAL.n === 2 ? 1.5 : 2)); if (!CEL() && SOMBRA.on) renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); }
+    QUAL.t = 0; return;
   }
-  NITIDO.t = performance.now(); if (NITIDO.on) { NITIDO.on = false; ajustarPixels(); } FIB.leve.value = CEL() && NITIDO.pode ? 1 : 0;
+  NITIDO.t = performance.now(); if (NITIDO.on) { NITIDO.on = false; ajustarPixels(); } FIB.leve.value = (CEL() || QUAL.n > 0) && NITIDO.pode ? 1 : 0;
   if (suja > 0) suja--;
   if (MOV.on) movQuadro(); if (AG.on) agQuadro(); if (POSE.ativo) POSE.rotulos();
-  const comAO = !!(AO.comp && AO.on); HULL.saida(comAO);
-  if (SOMBRA.on && (SOMBRA.suja || posando || MOV.on || AG.on)) { renderer.shadowMap.needsUpdate = true; SOMBRA.suja = false; }
+  const comAO = !!(AO.comp && AO.on && QUAL.n === 0); HULL.saida(comAO);
+  if (SOMBRA.on && (SOMBRA.suja || posando || MOV.on || AG.on) && (QUAL.n < 2 || CEL() || ++QUAL.k % 3 === 0)) { renderer.shadowMap.needsUpdate = true; SOMBRA.suja = false; }   // no nível mais leve a sombra é refeita a cada 3 quadros
   { const t = performance.now(), dt = t - SOMBRA.t; SOMBRA.t = t; if (SOMBRA.arrastando && dt < 200 && !SOMBRA.lento) { SOMBRA.n = dt > 34 ? SOMBRA.n + 1 : Math.max(0, SOMBRA.n - 1); if (SOMBRA.n > 24) SOMBRA.lento = true; } }   // máquina lenta: a sombra passa a se acomodar só no fim do giro
   if (comAO) AO.comp.render(); else renderer.render(scene, cam);
+  // aparelho que não dá conta: 22 quadros lentos (menos de ~26 por segundo) quase seguidos baixam um nível de qualidade
+  if (QUAL.auto && QUAL.n < 2 && !CEL()) { const t = performance.now(), d = QUAL.t ? t - QUAL.t : 0; QUAL.t = t; if (d < 3000 && t > QUAL.desde) { QUAL.c = d > 38 ? QUAL.c + 1 : Math.max(0, QUAL.c - 2); if (QUAL.c > 22) qualNivel(QUAL.n + 1, true); } }
 });
+function qualNivel(n, auto) {
+  QUAL.n = n; QUAL.c = 0; QUAL.desde = performance.now() + 3000; if (!auto) QUAL.auto = false;
+  try { localStorage.setItem('cm-qual', JSON.stringify({ n, man: !auto, t: Date.now() })); } catch (e) {}
+  if (NITIDO.on) NITIDO.on = false; ajustarPixels();
+  if (n === 0 && AO.comp) { AO.comp.setPixelRatio(renderer.getPixelRatio()); AO.comp.setSize(innerWidth, innerHeight); }
+  if (SB.u.value.x) SB.u.value.y = n === 0 && AO.comp && AO.on ? 0.42 : 0.6;
+  const b = $('bLeve'); if (b) b.classList.toggle('on', n > 0);
+  if (auto) toast(n === 1 ? 'Modo leve ligado: o modelo gira mais solto e fica nítido ao parar' : 'Modo mais leve ligado para o seu aparelho');
+  sujar(6);
+}
+{ const f = $('bFibras'), b = document.createElement('button'); b.className = 'chip' + (QUAL.n > 0 ? ' on' : ''); b.id = 'bLeve'; b.style.setProperty('--k', '#f7b84b');
+  b.title = 'Modo leve: o modelo gira mais solto em computadores mais lentos e fica nítido quando para'; b.innerHTML = '<i></i>Leve';
+  if (f && f.parentNode) { f.parentNode.insertBefore(b, f.nextSibling); b.onclick = ev => { ev.stopPropagation(); qualNivel(QUAL.n > 0 ? 0 : 1, false); toast(QUAL.n ? 'Modo leve ligado' : 'Modo leve desligado'); }; }
+  const esc_ = () => { b.style.display = CEL() ? 'none' : ''; }; esc_(); addEventListener('versao', esc_); }
 // painel no celular: tocar no cabeçalho recolhe ou expande a folha
 $('painel').querySelector('.p-h').addEventListener('click', e => { if (innerWidth < 900 && !CEL() && !e.target.closest('#pX')) $('painel').classList.toggle('min'); });
 new MutationObserver(() => $('painel').classList.remove('min', 'max')).observe($('pT'), { childList: true, characterData: true, subtree: true });
