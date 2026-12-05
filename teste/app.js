@@ -155,7 +155,7 @@ async function formasMov(id) {
     const r = await fetch('/teste/formas/' + id + '.bin?v=' + FORMAS.idx[id]); if (!r.ok) return; const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x34524D46) return;   // 'FMR4': deslocamento a partir do repouso + normais, poses-chave 0 a n
     const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), m = H.movs[id]; if (!m) return;
     FORMAS.movs[id] = { n: m.n, mus: m.mus, q: H.q, nb: H.nb, buf, base: 8 + nh + ((4 - (8 + nh) % 4) % 4) };
-    try { if (POSE.S.ativo && POSE.S.formaId === id) { POSE.S.formaChave = null; POSE.aplicar(POSE.S.k); } } catch (e) {} sujar(4);
+    try { if (POSE.S.ativo && (POSE.S.formaId === id || (movAtivo && movAtivo.id === 'livre'))) { POSE.S.formaChave = null; POSE.aplicar(POSE.S.k); } } catch (e) {} sujar(4);
   } catch (e) { console.warn('formas', id, e); } finally { delete FORMAS.pend[id]; }
 }
 const SELDIM = { value: 0, alvo: 0 };   // quanto o resto do corpo está apagado (0 a 1) enquanto há uma estrutura escolhida
@@ -1772,7 +1772,30 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
 
   /* --- aplicar a pose --- */
   const DFZ = new Map();   // atributo de zeros por tamanho
+  // modo livre: com o tronco parado e o braço perto da abdução ou da flexão puras (acima de 60°), o ombro usa as formas calculadas desses dois movimentos
+  // (sem elas o deltoide com o braço no alto ficava em cacos). Cada lado tem o seu ângulo, então a mistura entre as poses-chave é feita aqui e não no shader.
+  function formasLivre() {
+    const u = FORMAS.u.value, c = LV.c || {}, usados = new Set(); let q = 0;
+    const reto = FORMAS.ok && !/[?&]formas=0/.test(location.search) && Object.values(c).every(v => typeof v !== 'number' || Math.abs(v) < 1.5) && S.M && S.M.pelve && S.M.pelve.elements.every((e, i) => Math.abs(e - (i % 5 === 0 ? 1 : 0)) < 2e-3);
+    if (reto) for (const l of ['d', 'e']) {
+      const P = LV[l] || {}, A = P.ombA || 0, F = P.ombF || 0;
+      const id = Math.abs(P.ombR || 0) > 45 ? null : A >= 60 && Math.abs(F) <= 25 ? 'mov-abducao-ombro' : F >= 60 && Math.abs(A) <= 25 ? 'mov-flexao-ombro' : null; if (!id) continue;
+      const mv = FORMAS.movs[id]; if (!mv) { formasMov(id); continue; }
+      const x = Math.min(0.9999, Math.max(0, (id === 'mov-abducao-ombro' ? A : F) / 180)) * mv.n, i0 = Math.floor(x), f = x - i0, suf = l === 'd' ? '.r' : '.l', ch = id + ':' + x.toFixed(3); q = mv.q;
+      for (const n in mv.mus) {
+        if (!n.endsWith(suf) || /biceps brachii/i.test(n)) continue; const cl = S.clones.get(n); if (!cl) continue; const [off, nv, noff] = mv.mus[n]; if (cl.geometry.attributes.position.count !== nv || noff == null) continue;
+        usados.add(n); let W = cl.userData.lvBuf; if (!W || W.d.length !== nv * 3) { W = cl.userData.lvBuf = { d: new Int16Array(nv * 3), n: new Int8Array(nv * 3) }; W.da = new THREE.BufferAttribute(W.d, 3); W.na = new THREE.BufferAttribute(W.n, 3); }
+        const g = cl.geometry; if (g.attributes.dfA === W.da && W.ch === ch) continue; W.ch = ch;
+        const a = new Int16Array(mv.buf, mv.base + (off + i0 * nv * 3) * 2, nv * 3), b = new Int16Array(mv.buf, mv.base + (off + (i0 + 1) * nv * 3) * 2, nv * 3), na = new Int8Array(mv.buf, mv.base + mv.nb + noff + i0 * nv * 3, nv * 3), nb = new Int8Array(mv.buf, mv.base + mv.nb + noff + (i0 + 1) * nv * 3, nv * 3);
+        for (let i = 0, N = nv * 3; i < N; i++) { W.d[i] = a[i] + (b[i] - a[i]) * f; W.n[i] = na[i] + (nb[i] - na[i]) * f; }
+        W.da.needsUpdate = true; W.na.needsUpdate = true; g.setAttribute('dfA', W.da); g.setAttribute('dfB', W.da); g.setAttribute('dnA', W.na); g.setAttribute('dnB', W.na);
+      }
+    }
+    if (S.formaCom) for (const n of [...S.formaCom]) if (!usados.has(n)) { const cl = S.clones.get(n); if (cl) for (const at of ['dfA', 'dfB', 'dnA', 'dnB']) cl.geometry.deleteAttribute(at); S.formaCom.delete(n); }
+    S.formaCom = S.formaCom || new Set(); for (const n of usados) S.formaCom.add(n); S.formaChave = null; u.set(0, usados.size ? q : 0);
+  }
   function formas(k) {
+    if (movAtivo && movAtivo.id === 'livre') return formasLivre();
     const mv = FORMAS.ok && S.formaId ? FORMAS.movs[S.formaId] : null; if (!mv) { FORMAS.u.value.y = 0; if (FORMAS.ok && S.formaId) formasMov(S.formaId); return; }
     const x = Math.min(0.9999, Math.max(0, k)) * mv.n, i0 = Math.floor(x); FORMAS.u.value.set(x - i0, mv.q);
     const chave = S.formaId + ':' + i0; if (S.formaChave === chave) return; S.formaChave = chave;
