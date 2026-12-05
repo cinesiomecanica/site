@@ -26,7 +26,13 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 // versão celular: menos pixels por quadro (o celular esquenta menos e a bateria dura mais)
 const CEL = () => document.documentElement.classList.contains('cel');
-const ajustarPixels = () => renderer.setPixelRatio(Math.min(devicePixelRatio, CEL() ? 1.25 : 2));   // celular em movimento: leve; parado, a imagem é refeita na resolução cheia (NITIDO)
+// qualidade no computador: 0 = completa; 1 = leve enquanto mexe (menos pixels, fibras simples, sem oclusão ao vivo) e nítida ao parar; 2 = mais leve ainda.
+// Sobe sozinha quando o aparelho não dá conta (quadros lentos seguidos); o botão "Leve" liga e desliga à mão. ?qual=0, 1 ou 2 força um nível.
+const QUAL = (() => { const q = { n: 0, auto: true, c: 0, t: 0, desde: 6000, k: 0 };
+  try { const u = new URLSearchParams(location.search).get('qual'); if (u !== null && /^[012]$/.test(u)) { q.n = +u; q.auto = false; return q; }
+    const s = JSON.parse(localStorage.getItem('cm-qual') || 'null'); if (s && (s.man || Date.now() - s.t < 3 * 864e5)) { q.n = s.n | 0; q.auto = !s.man; } } catch (e) {}
+  return q; })();
+const ajustarPixels = () => renderer.setPixelRatio(CEL() ? Math.min(devicePixelRatio, 1.25) : QUAL.n === 2 ? Math.min(devicePixelRatio, 1) * 0.62 : QUAL.n === 1 ? Math.min(devicePixelRatio, 1) * 0.8 : Math.min(devicePixelRatio, 2));   // celular em movimento: leve; parado, a imagem é refeita na resolução cheia (NITIDO)
 ajustarPixels();
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);   // o fundo vem do CSS (gradiente + malha)
@@ -53,7 +59,7 @@ canvas.addEventListener('webglcontextlost', () => { if (NITIDO.on) { NITIDO.pode
 ctl.addEventListener('start', () => { SOMBRA.arrastando = true; }); ctl.addEventListener('end', () => { SOMBRA.arrastando = false; sujar(30); });
 function luzSegue() {
   const az = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z); let d = az - SOMBRA.az; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 0.003) return false;
-  const leve = CEL() || SOMBRA.lento; if (leve && (SOMBRA.arrastando || performance.now() - SOMBRA.mov < 220)) return false;   // no celular a luz (e a sombra) só se acomoda com a câmera parada
+  const leve = CEL() || SOMBRA.lento || QUAL.n > 0; if (leve && (SOMBRA.arrastando || performance.now() - SOMBRA.mov < 220)) return false;   // no celular a luz (e a sombra) só se acomoda com a câmera parada
   SOMBRA.az += !leve || Math.abs(d) < 0.03 ? d : d * 0.35;
   const a = SOMBRA.az + 0.54, b = SOMBRA.az - 2.47; sol.position.set(Math.sin(a) * 2.92, SOMBRA.on ? 3.9 : 3, Math.cos(a) * 2.92); rim.position.set(Math.sin(b) * 3.2, 2, Math.cos(b) * 3.2);
   SOMBRA.suja = true; return true;
@@ -176,7 +182,7 @@ async function sombraDados() {
     const nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, nh))), base = 8 + nh;
     for (const n in MESH) { const m = MESH[n], g = m.geometry; if (!g || !g.attributes.position || m.userData.camada === 'insercoes') continue; const c = H[n], nv = g.attributes.position.count;
       const a = c && c[1] === nv ? new Uint8Array(buf, base + 2 * c[0], 2 * nv) : new Uint8Array(2 * nv).fill(255); g.setAttribute('sbV', new THREE.BufferAttribute(a, 2, true)); }
-    let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on; } catch (e) {}
+    let cls = [], vivo = false; try { cls = POSE.S.clones || []; vivo = !!AO.on && QUAL.n === 0; } catch (e) {}
     for (const [n, cl] of cls) { const at = MESH[n] && MESH[n].geometry.attributes.sbV; if (at) cl.geometry.setAttribute('sbV', at); }
     SB.u.value.set(1, vivo ? 0.42 : 0.6); sujar(4);   // no computador já existe a oclusão calculada ao vivo: a gravada entra mais leve
   } catch (e) { console.warn('sombra de contato', e); }
@@ -4159,17 +4165,33 @@ renderer.setAnimationLoop(() => {
   if (luzSegue()) sujar(2);
   if (!voando && !posando && suja <= 0) {
     // celular: enquanto mexe, desenha leve; meio segundo depois de parar, redesenha uma vez na resolução cheia da tela (imagem parada nítida)
-    if (CEL() && NITIDO.pode && !NITIDO.on && NITIDO.t && performance.now() - NITIDO.t > 450 && !MOV.on && !AG.on) { NITIDO.on = true; FIB.leve.value = 0; renderer.setPixelRatio(Math.min(devicePixelRatio, 3)); renderer.render(scene, cam); }
-    return;
+    if ((CEL() ? !MOV.on && !AG.on : QUAL.n > 0) && NITIDO.pode && !NITIDO.on && NITIDO.t && performance.now() - NITIDO.t > (CEL() ? 450 : 260)) { NITIDO.on = true; FIB.leve.value = 0; renderer.setPixelRatio(Math.min(devicePixelRatio, CEL() ? 3 : QUAL.n === 2 ? 1.5 : 2)); if (!CEL() && SOMBRA.on) renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); }
+    QUAL.t = 0; return;
   }
-  NITIDO.t = performance.now(); if (NITIDO.on) { NITIDO.on = false; ajustarPixels(); } FIB.leve.value = CEL() && NITIDO.pode ? 1 : 0;
+  NITIDO.t = performance.now(); if (NITIDO.on) { NITIDO.on = false; ajustarPixels(); } FIB.leve.value = (CEL() || QUAL.n > 0) && NITIDO.pode ? 1 : 0;
   if (suja > 0) suja--;
   if (MOV.on) movQuadro(); if (AG.on) agQuadro(); if (POSE.ativo) POSE.rotulos();
-  const comAO = !!(AO.comp && AO.on); HULL.saida(comAO);
-  if (SOMBRA.on && (SOMBRA.suja || posando || MOV.on || AG.on)) { renderer.shadowMap.needsUpdate = true; SOMBRA.suja = false; }
+  const comAO = !!(AO.comp && AO.on && QUAL.n === 0); HULL.saida(comAO);
+  if (SOMBRA.on && (SOMBRA.suja || posando || MOV.on || AG.on) && (QUAL.n < 2 || CEL() || ++QUAL.k % 3 === 0)) { renderer.shadowMap.needsUpdate = true; SOMBRA.suja = false; }   // no nível mais leve a sombra é refeita a cada 3 quadros
   { const t = performance.now(), dt = t - SOMBRA.t; SOMBRA.t = t; if (SOMBRA.arrastando && dt < 200 && !SOMBRA.lento) { SOMBRA.n = dt > 34 ? SOMBRA.n + 1 : Math.max(0, SOMBRA.n - 1); if (SOMBRA.n > 24) SOMBRA.lento = true; } }   // máquina lenta: a sombra passa a se acomodar só no fim do giro
   if (comAO) AO.comp.render(); else renderer.render(scene, cam);
+  // aparelho que não dá conta: 22 quadros lentos (menos de ~26 por segundo) quase seguidos baixam um nível de qualidade
+  if (QUAL.auto && QUAL.n < 2 && !CEL()) { const t = performance.now(), d = QUAL.t ? t - QUAL.t : 0; QUAL.t = t; if (d < 3000 && t > QUAL.desde) { QUAL.c = d > 38 ? QUAL.c + 1 : Math.max(0, QUAL.c - 2); if (QUAL.c > 22) qualNivel(QUAL.n + 1, true); } }
 });
+function qualNivel(n, auto) {
+  QUAL.n = n; QUAL.c = 0; QUAL.desde = performance.now() + 3000; if (!auto) QUAL.auto = false;
+  try { localStorage.setItem('cm-qual', JSON.stringify({ n, man: !auto, t: Date.now() })); } catch (e) {}
+  if (NITIDO.on) NITIDO.on = false; ajustarPixels();
+  if (n === 0 && AO.comp) { AO.comp.setPixelRatio(renderer.getPixelRatio()); AO.comp.setSize(innerWidth, innerHeight); }
+  if (SB.u.value.x) SB.u.value.y = n === 0 && AO.comp && AO.on ? 0.42 : 0.6;
+  const b = $('bLeve'); if (b) b.classList.toggle('on', n > 0);
+  if (auto) toast(n === 1 ? 'Modo leve ligado: o modelo gira mais solto e fica nítido ao parar' : 'Modo mais leve ligado para o seu aparelho');
+  sujar(6);
+}
+{ const f = $('bFibras'), b = document.createElement('button'); b.className = 'chip' + (QUAL.n > 0 ? ' on' : ''); b.id = 'bLeve'; b.style.setProperty('--k', '#f7b84b');
+  b.title = 'Modo leve: o modelo gira mais solto em computadores mais lentos e fica nítido quando para'; b.innerHTML = '<i></i>Leve';
+  if (f && f.parentNode) { f.parentNode.insertBefore(b, f.nextSibling); b.onclick = ev => { ev.stopPropagation(); qualNivel(QUAL.n > 0 ? 0 : 1, false); toast(QUAL.n ? 'Modo leve ligado' : 'Modo leve desligado'); }; }
+  const esc_ = () => { b.style.display = CEL() ? 'none' : ''; }; esc_(); addEventListener('versao', esc_); }
 // painel no celular: tocar no cabeçalho recolhe ou expande a folha
 $('painel').querySelector('.p-h').addEventListener('click', e => { if (innerWidth < 900 && !CEL() && !e.target.closest('#pX')) $('painel').classList.toggle('min'); });
 new MutationObserver(() => $('painel').classList.remove('min', 'max')).observe($('pT'), { childList: true, characterData: true, subtree: true });
