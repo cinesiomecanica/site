@@ -4227,7 +4227,8 @@ if (fibkg > 0.0 && uLeve < 0.5) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vVi
 async function fibDados() {   // baixa e abre modelo/fibras.bin uma vez; põe phi e psi em cada malha de músculo
   if (FIB.dados) return FIB.dados;
   return FIB.dados = (async () => {
-    const buf = await (await fetch('modelo/fibras.bin')).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31424946) throw new Error('fibras.bin inválido');
+    const buf = await (await fetch('/teste/fibras.bin?v=2')   /* cópia de teste: direção corrigida no oblíquo externo e nos intercostais; ao publicar, copiar para app/modelo/fibras.bin e voltar para 'modelo/fibras.bin' */
+      ).arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31424946) throw new Error('fibras.bin inválido');
     const hl = dv.getUint32(4, true), cab = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))), ini = 8 + hl;
     for (const [n, c] of Object.entries(cab)) { const m = MESH[n]; if (!m || m.geometry.attributes.position.count !== c[1]) continue;
       const q = new Uint16Array(buf.slice(ini + c[0], ini + c[0] + c[1] * 2)), p8 = new Uint8Array(buf, ini + c[0] + c[1] * 2, c[1]), a = new Float32Array(c[1] * 2), k = (c[3] - c[2]) / 65535;
