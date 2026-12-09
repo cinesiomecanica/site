@@ -135,7 +135,11 @@ const ARQ = {
   // lote 2 (05/12): posteriores da coxa e perna
   'Long head of biceps femoris': ['uni', 11.6, 'post', 'lat'], 'Short head of biceps femoris': ['uni', 12.3, 'post', 'lat'], 'Semimembranosus muscle': ['uni', 15.1, 'post', 'med'],
   'Tibialis anterior muscle': ['bi', 9.6, 'ant'], 'Extensor hallucis longus': ['uni', 9.4, 'ant', 'med'], 'Fibularis longus muscle': ['bi', 14.1, 'ant'], 'Fibularis brevis muscle': ['uni', 11.5, 'post', 'lat'],
-  'Flexor hallucis longus': ['bi', 16.9, 'post'], 'Flexor digitorum longus': ['uni', 13.6, 'post', 'lat'], 'Tibialis posterior muscle': ['bi', 13.7, 'post'],
+  'Flexor hallucis longus': ['bi', 16.9, 'post'], 'Flexor digitorum longus': ['uni', 13.6, 'post', 'lat'], 'Tibialis posterior muscle': ['bi', 13.7, 'post'],  // lote 3 (09/12): ombro, braço e antebraço. Ângulos: Holzbaur, Murray e Delp (2005), Ann Biomed Eng 33:829-40, tabela 1 (reúne Langenderfer 2004, Murray 2000, Lieber 1990/1992, Jacobson 1992).
+  'Acromial part of deltoid muscle': ['multi', 15, 'ant'], 'Subscapularis muscle': ['multi', 20, 'ant'], 'Infraspinatus muscle': ['bi', 19, 'post'], 'Supraspinatus muscle': ['bi', 7, 'post'],
+  'Long head of triceps brachii': ['uni', 12, 'post', 'lat'], 'Lateral head of triceps brachii': ['uni', 9, 'post', 'med'], 'Medial head of triceps brachii': ['uni', 9, 'post', 'lat'],
+  'Humeral head of flexor carpi ulnaris': ['uni', 12, 'ant', 'lat'], 'Ulnar head of flexor carpi ulnaris': ['uni', 12, 'ant', 'lat'], 'Flexor digitorum profundus': ['uni', 7, 'ant', 'lat'], 'Flexor pollicis longus': ['uni', 7, 'ant', 'med'],
+  'Abductor pollicis longus': ['uni', 8, 'post', 'lat'], 'Extensor pollicis longus': ['uni', 6, 'post', 'lat'],
 };
 // Fibras e arquitetura nas fichas (lote 1: quadril, coxa e perna). Ângulo de penação: Ward et al. (2009), tabela 3. Tipo e direção: Moore; Neumann.
 // [tipo, ângulo em graus ou null, direção das fibras, o que isso muda no movimento e na força, fonte do ângulo ('H' = Holzbaur 2005; vazio = Ward 2009)]
