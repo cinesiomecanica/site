@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#090d18">
+<title>Aulas · Cinesiomecânica</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app/aulas/base.css">
+<style>
+/* lista de aulas e tela de espera; a aula em si usa o base.css */
+#espera{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:#090d18;color:#aeb7cf;font:15px/1.5 'Instrument Sans',system-ui,sans-serif;padding:24px;z-index:50}
+#espera b{display:block;font:800 22px 'Bricolage Grotesque',system-ui,sans-serif;color:#f2f4fa;letter-spacing:-.03em;margin-bottom:6px}#espera b i{font-style:normal;color:#ffb938}
+#espera a{color:#2fd3c6}
+body.lista{background:radial-gradient(120% 70% at 50% 0,#131c3a 0,#090d18 70%) fixed;color:#f2f4fa;font-family:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.5;min-height:100vh;padding:28px 20px 60px;overflow:auto;height:auto;display:block}
+.lista main{max-width:860px;margin:0 auto}
+.lista .cab{display:flex;align-items:center;gap:12px}
+.lista .volta{text-decoration:none;font-size:13.5px;font-weight:600;color:#aeb7cf;padding:8px 13px;border:1.5px solid #263153;border-radius:999px;background:#141b31;white-space:nowrap}
+.lista .volta:hover{border-color:#ffb938;color:#f2f4fa}
+.lista .marca{font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:800;font-size:20px;letter-spacing:-.035em}.lista .marca i{font-style:normal;color:#ffb938}
+.lista h1{font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:800;font-size:clamp(32px,6vw,52px);line-height:1.02;letter-spacing:-.04em;margin:26px 0 10px;text-wrap:balance}.lista h1 em{font-style:normal;color:#ffb938}
+.lista .sub{color:#aeb7cf;font-size:17px;max-width:60ch;margin:0 0 30px}
+.lista h2{font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:#2fd3c6;margin:0 0 12px}
+.lista ol{list-style:none;padding:0;margin:0 0 28px;display:grid;gap:10px}
+.lista li a{display:grid;grid-template-columns:54px 1fr auto;gap:14px;align-items:center;background:#141b31;border:1.5px solid #263153;border-radius:18px;padding:16px 18px;text-decoration:none;color:inherit}
+.lista li a:hover,.lista li a:focus-visible{border-color:#ffb938;outline:none}
+.lista .n{font-style:normal;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:800;font-size:30px;color:#ffb938;letter-spacing:-.04em}
+.lista li b{display:block;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:19px;letter-spacing:-.02em}
+.lista li span{color:#aeb7cf;font-size:14.5px;display:block}
+.lista .ir{font-style:normal;font-weight:700;color:#ffb938;white-space:nowrap}
+.lista .prog{font-style:normal;font-size:12.5px;color:#2fd3c6;font-weight:700;display:block;margin-top:4px}
+.lista .aviso{font-size:13px;color:#7480a0;max-width:70ch}
+@media(max-width:560px){.lista li a{grid-template-columns:40px 1fr;padding:14px}.lista .ir{display:none}.lista .n{font-size:24px}.lista .sub{font-size:15.5px}}
+</style>
+</head>
+<body>
+<div id="espera"><div><b>cinesio<i>mecânica</i></b><span id="esperaT">Abrindo as aulas…</span></div></div>
+<template id="tAula">
+<div class="app">
+  <header class="topo">
+    <div class="marca">cinesio<i>mecânica</i></div>
+    <div class="aula-t" id="aulaT"></div>
+    <div class="prog" id="prog" aria-label="Passos da aula"></div>
+    <div class="cont" id="cont"></div>
+  </header>
+  <main class="meio">
+    <section class="palco" id="palco" aria-label="Modelo 3D e ilustrações">
+      <iframe id="atlas" title="Modelo anatômico 3D"></iframe>
+      <div class="ill" id="ill"></div>
+      <button class="rec" id="rec" type="button">↺ Recentrar</button>
+      <div class="dica3d" id="dica3d">Arraste para girar · role ou use a pinça para aproximar</div>
+      <div class="carga" id="carga"><b>cinesio<i>mecânica</i></b><span id="cTxt">Carregando o modelo 3D…</span><div class="barra"><i id="cBar"></i></div></div>
+    </section>
+    <article class="texto" id="texto"></article>
+  </main>
+  <footer class="nav">
+    <button id="ant" type="button">← Voltar</button>
+    <small>Use as setas ← → do teclado</small>
+    <button class="prox" id="prox" type="button">Continuar →</button>
+  </footer>
+</div>
+</template>
+<script type="module">
+/* Aulas: só para quem tem acesso. O texto das aulas vem do cofre privado (aulas.json), como o resto do atlas.
+   Esta página é só a casca: a lista, o encaixe do modelo 3D e o motor (base.js). */
+import { sb, usuario, temAcesso, carregarDados } from '/conta/conta.js';
+const TESTE = location.pathname.startsWith('/teste');
+const ATLAS = TESTE ? '/teste/' : '/app/';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const aviso = h => { document.getElementById('espera').innerHTML = '<div><b>cinesio<i>mecânica</i></b>' + h + '</div>'; };
+const roda = txt => { const s = document.createElement('script'); s.textContent = txt; document.body.appendChild(s); };
+const carrega = src => new Promise((ok, erro) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => erro(new Error('não carregou: ' + src)); document.body.appendChild(s); });
+try {
+  const u = await usuario();
+  if (!u) location.replace('/entrar/?volta=' + encodeURIComponent(location.pathname + location.search));
+  else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
+  else {
+    const { data, error } = await sb.storage.from('conteudo').download('aulas.json');
+    if (error) throw error;
+    const pac = JSON.parse(await data.text());
+    const id = new URLSearchParams(location.search).get('a');
+    if (id && pac.aulas[id]) {
+      /* uma aula */
+      document.getElementById('esperaT').textContent = 'Abrindo a aula…';
+      const dados = await carregarDados();
+      window.__AULAS = { dados, atlas: ATLAS };
+      document.body.appendChild(document.getElementById('tAula').content.cloneNode(true));
+      document.getElementById('atlas').src = ATLAS + '?versao=computador&aula=1';
+      roda(pac.aulas[id]); roda(pac.comum);
+      await carrega('/app/aulas/base.js?v=' + encodeURIComponent(pac.v));
+      document.getElementById('espera').remove();
+      /* links entre aulas escritos como "postural-04.html" passam a abrir aqui */
+      document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="postural-"]'); if (a) { e.preventDefault(); location.href = './?a=' + a.getAttribute('href').replace(/\.html.*$/, ''); } });
+    } else {
+      /* a lista */
+      document.body.classList.add('lista');
+      const m = document.createElement('main');
+      m.innerHTML = '<div class="cab"><a class="volta" href="' + ATLAS + '">‹ Atlas</a><div class="marca">cinesio<i>mecânica</i></div></div>'
+        + '<h1>Aulas de <em>avaliação postural</em></h1>'
+        + '<p class="sub">Cada aula é guiada em passos curtos, com o modelo 3D na pose do que o texto explica, exemplos e perguntas com resposta na hora. Os termos técnicos têm explicação ao toque e um glossário completo.</p>'
+        + pac.trilhas.map(t => '<h2>' + esc(t.nome) + '</h2><ol>' + t.aulas.map(a => {
+            let p = null; try { p = localStorage.getItem('cm-aula-' + a.id); } catch (e) {}
+            return '<li><a href="./?a=' + esc(a.id) + '"><i class="n">' + esc(a.num) + '</i><p><b>' + esc(a.t) + '</b><span>' + esc(a.d) + '</span>' + (p !== null ? '<em class="prog">Você parou no passo ' + (+p + 1) + ' de ' + a.n + '</em>' : '') + '</p><i class="ir">Abrir →</i></a></li>';
+          }).join('') + '</ol>').join('')
+        + '<p class="aviso">Material educativo. Não substitui a avaliação de um profissional de saúde nem a orientação do seu conselho profissional. As fontes de cada passo estão no fim do passo.</p>';
+      document.body.appendChild(m);
+      document.title = 'Aulas de avaliação postural · Cinesiomecânica';
+      document.getElementById('espera').remove();
+    }
+  }
+} catch (e) { console.error(e); aviso('<span>Não foi possível abrir as aulas. Verifique sua conexão e tente de novo.<br><a href="' + ATLAS + '">Voltar para o atlas</a></span>'); }
+</script>
+</body>
+</html>
