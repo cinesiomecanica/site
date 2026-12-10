@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lesões do joelho · Cinesiomecânica</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b1118">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1118;--bg2:#121b25;--card:#16212d;--line:#243344;--ink:#eef3f7;--ink2:#a9b6c3;--ink3:#73839a;--ac:#2fd3c6;--or:#ff6b1a;--osso:#e9e2d2;--tit:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:"Instrument Sans",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.top{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);flex:none}
+.top .volta{text-decoration:none;flex:none;font-size:13px;font-weight:600;color:var(--ink2);padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--bg2);white-space:nowrap}
+.marca{font-family:var(--tit);font-weight:700;font-size:15px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.marca i{font-style:normal;color:var(--ac)}
+.top .ic{margin-left:auto;display:flex;gap:6px}.top .ic button{width:36px;height:36px;border-radius:50%;background:var(--bg2);border:1px solid var(--line);font-size:17px;line-height:1}
+#bFav.on{color:#f4c542;border-color:#f4c54277}
+.app{flex:1;min-height:0;display:flex;flex-direction:column}
+#palco{position:relative;flex:none;height:40vh;min-height:230px;background:radial-gradient(120% 90% at 50% 35%,#182636 0%,#0b1118 75%);transition:height .3s;overflow:hidden}
+body.cheia #palco{height:72vh}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.rotulos{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rot{position:absolute;left:0;top:0;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#0b1118cc;border:1px solid var(--line);color:var(--ink2);white-space:nowrap}
+.rot.on{border-color:var(--or);color:#ffb37f}.rot.m{border-color:var(--ac);color:var(--ac)}
+#ctl{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}#ctl::-webkit-scrollbar{display:none}
+#ctl button{flex:none;font-size:12.5px;font-weight:600;padding:8px 13px;border-radius:999px;background:#121b25e6;border:1px solid var(--line);color:var(--ink2);white-space:nowrap}
+#ctl button.on{background:var(--or);border-color:var(--or);color:#1a0b02}
+.alt{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.alt button{font-size:11.5px;font-weight:600;padding:6px 11px;border-radius:999px;background:#121b25d9;border:1px solid var(--line);color:var(--ink3);text-align:left}
+.alt button.on{color:var(--ac);border-color:#2fd3c680}
+#leitura{position:absolute;right:8px;top:26px;background:#0b1118d9;border:1px solid var(--line);border-radius:12px;padding:7px 11px;font-size:11px;color:var(--ink3);text-align:right;line-height:1.35}
+#anim{position:absolute;right:8px;bottom:54px;display:flex;gap:6px}#anim[hidden]{display:none}
+#anim button{min-width:40px;height:36px;padding:0 10px;border-radius:999px;background:#121b25e6;border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--ink2)}#anim button.on{color:var(--ac);border-color:#2fd3c680}
+#leitura b{display:block;font-family:var(--tit);font-size:19px;color:var(--ink);font-variant-numeric:tabular-nums}
+#leitura .bom{color:var(--ac);font-weight:600}#leitura .ruim{color:#ff8a5c;font-weight:600}
+.cred{position:absolute;right:10px;top:8px;font-size:9.5px;color:var(--ink3);opacity:.8;text-align:right;line-height:1.3;pointer-events:none}
+#carga{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);text-align:center;z-index:2}
+#carga b{display:block;font-family:var(--tit);font-size:17px;margin-bottom:4px}#carga span{font-size:12.5px;color:var(--ink3)}
+.trilho{width:200px;height:4px;background:var(--line);border-radius:2px;margin:12px auto 0;overflow:hidden}#barra{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
+#painel{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;margin-top:-14px;position:relative}
+.cab{position:sticky;top:-1px;box-shadow:0 -3px 0 var(--card);background:var(--card);z-index:1;padding:13px 16px 0;border-bottom:1px solid var(--line);border-radius:18px 18px 0 0}
+.cab .linha{display:flex;align-items:baseline;gap:8px}
+.tag{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#ff6b1a22;color:#ff9a5c}
+.cab h1{font-family:var(--tit);font-size:21px;letter-spacing:-.02em;line-height:1.15;margin-top:6px}
+.cab .sub{font-size:12px;color:var(--ink3);margin-top:2px}
+#abas{display:flex;gap:4px;margin-top:10px}
+#abas button{flex:1;font-size:13.5px;font-weight:600;padding:10px 4px 11px;color:var(--ink3);border-bottom:2px solid transparent}
+#abas button.on{color:var(--ink);border-bottom-color:var(--ac)}
+.passo{padding:14px 16px 4px}
+.passo .n{display:flex;align-items:center;gap:10px;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ac)}
+#prog{display:flex;gap:4px;flex:1}#prog i{flex:1;height:3px;border-radius:2px;background:var(--line);max-width:38px}#prog i.on{background:var(--ac)}
+.passo h2{font-family:var(--tit);font-size:19px;letter-spacing:-.015em;margin-top:8px;line-height:1.2}
+#corpo{padding:2px 16px 8px}
+#corpo p{font-size:14.5px;line-height:1.58;color:var(--ink2);margin:10px 0}#corpo p b,#corpo li b{color:var(--ink)}
+#corpo h4{font-family:var(--tit);font-size:15.5px;margin:18px 0 2px;color:var(--ink)}
+#corpo ul,#corpo ol{margin:8px 0 8px 20px;font-size:14.5px;line-height:1.55;color:var(--ink2)}#corpo li{margin:6px 0}
+.mini{font-size:12.5px!important;color:var(--ink3)!important}
+.ref a{color:var(--ac);text-decoration:none;font-weight:600;padding:0 1px}
+.def{border-left:3px solid var(--ac);background:#2fd3c612;border-radius:0 10px 10px 0;padding:10px 12px;margin:12px 0;font-size:13.5px;line-height:1.5;color:var(--ink2)}
+.def>b:first-child{display:block;color:var(--ac);font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:3px}
+.estudo{border:1px solid #ff6b1a55;background:#ff6b1a12;border-radius:12px;padding:11px 13px;margin:12px 0;font-size:13.5px;line-height:1.52;color:var(--ink2)}
+.estudo>b:first-child{display:block;color:#ff9a5c;font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:3px}.estudo b{color:var(--ink)}
+.nota{font-size:12.5px;line-height:1.5;color:var(--ink3);border:1px dashed var(--line);border-radius:10px;padding:9px 11px;margin:12px 0}
+.cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+.cartoes>div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.48;color:var(--ink2)}
+.cartoes>div>b:first-child{display:block;font-family:var(--tit);font-size:14px;color:var(--ink);margin-bottom:3px}.cartoes b{color:var(--ink)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}.tb th,.tb td{text-align:left;padding:7px 5px;border-bottom:1px solid var(--line);color:var(--ink2);vertical-align:top}
+.tb th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);font-weight:600}.tb td b{color:var(--ink)}
+.duplo{display:grid;gap:10px;margin:14px 0}
+.bloco{border-radius:14px;padding:12px 14px 6px;border:1px solid var(--line);background:var(--bg2)}
+.bloco h4{margin:0 0 2px!important;font-size:14px!important;letter-spacing:.02em}
+.bloco.fisio{border-color:#4dabf766}.bloco.fisio h4{color:#7cc2ff!important}
+.bloco.ef{border-color:#2fd3c666}.bloco.ef h4{color:var(--ac)!important}
+.bloco ul{margin-left:17px!important;font-size:13.5px!important}
+.rev{display:grid;gap:7px;margin:10px 0}.rev>div{display:flex;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.rev i{font-style:normal;font-family:var(--tit);font-weight:700;color:var(--or);font-size:15px;flex:none;width:16px}.rev p{margin:0!important;font-size:13.5px!important;line-height:1.5!important}
+.quiz{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+.quiz .qp{margin:0 0 8px!important;color:var(--ink)!important;font-weight:600}
+.quiz button{display:block;width:100%;text-align:left;font-size:13.5px;line-height:1.4;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin-top:6px;color:var(--ink2)}
+.quiz button.ok{border-color:var(--ac);color:var(--ac)}.quiz button.no.esc{border-color:#ff6b5c;color:#ff8a7c}.quiz button:disabled{cursor:default}
+.quiz .qr{font-size:13px;line-height:1.5;color:var(--ink2);margin-top:9px}.quiz .qr b{color:var(--ink)}
+.aviso{font-size:12px;line-height:1.5;color:var(--ink3);background:var(--bg2);border-radius:10px;padding:9px 11px;margin:16px 0 6px}
+.nav{display:flex;gap:8px;padding:8px 16px 14px}
+.nav button{flex:1;font-weight:700;font-size:14px;padding:13px;border-radius:12px;background:var(--bg2);border:1px solid var(--line)}
+.nav button:disabled{opacity:.35;cursor:default}#bProx{background:var(--ac);border-color:var(--ac);color:#05201e;flex:1.6}
+#fontes{margin:0 16px 22px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+#fontes summary{padding:11px 13px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink2)}
+#fontes ol{margin:0 12px 10px 32px;font-size:12px;line-height:1.5;color:var(--ink3)}#fontes li{margin:6px 0;border-radius:6px;transition:background .4s}#fontes li.pisca{background:#2fd3c626;color:var(--ink)}
+#fontes a{color:var(--ac);word-break:break-all}#fontes p{font-size:11.5px;color:var(--ink3);padding:0 13px 12px;line-height:1.5}
+#regiao{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;padding:16px}
+#regiao[hidden]{display:none}
+#regiao h1{font-family:var(--tit);font-size:24px;letter-spacing:-.02em;margin-top:8px}#regiao .sub{font-size:13px;color:var(--ink3);margin:4px 0 14px}
+#lista button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:8px}
+#lista button b{display:block;font-size:15px}#lista small{font-size:12px;color:var(--ink3)}#lista em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--ink3);white-space:nowrap}
+#lista button[data-on]{border-color:#ff6b1a77}#lista button[data-on] em{color:var(--or)}#lista button:disabled{opacity:.55;cursor:default}
+@media(min-width:900px){
+  .app{flex-direction:row}#palco{flex:1;height:auto!important}
+  #painel{flex:none;width:440px;margin:0;border-radius:0;border-top:0;border-left:1px solid var(--line)}.cab{border-radius:0}
+  #bTela{display:none}.duplo{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+<script type="importmap">{"imports":{"three":"/app/lib/three.module.js","three/addons/":"/app/lib/addons/"}}</script>
+</head>
+<body>
+<header class="top">
+  <a class="volta" id="bAtlas" href="/app/" aria-label="Voltar para o atlas 3D">‹ Atlas</a>
+  <button class="volta" id="bVolta" aria-label="Voltar para a lista de lesões do joelho">‹ Joelho</button>
+  <div class="marca">Cinesio<i>mecânica</i> · Lesões</div>
+  <div class="ic"><button id="bFav" aria-label="Favoritar" aria-pressed="false">☆</button><button id="bTela" aria-label="Aumentar o modelo" aria-pressed="false">⤢</button></div>
+</header>
+<div class="app">
+  <section id="palco" aria-label="Modelo 3D do joelho direito">
+    <canvas id="c"></canvas><div class="rotulos"></div>
+    <div class="alt"><button id="bOssos" aria-label="Ossos transparentes">Ossos transparentes</button><button id="bPatela" aria-label="Mostrar patela">Patela</button></div>
+    <div id="leitura" hidden><span id="lRot">translação anterior</span><b id="lTa">0,0 mm</b><span id="lFim" class="bom">parada firme</span><br>valores ilustrativos</div>
+    <div id="anim" hidden><button id="bPausa" aria-label="Pausar a animação">❚❚</button><button id="bDeNovo" aria-label="Recomeçar a animação">↺</button><button id="bVel" aria-label="Velocidade da animação">1×</button></div>
+    <div class="cred">Joelho direito · modelo Z-Anatomy (CC BY-SA 4.0)</div>
+    <div id="ctl" role="group" aria-label="Cenas do passo"></div>
+    <div id="carga"><div><b>Carregando o joelho 3D</b><span>só as peças do joelho direito</span><div class="trilho"><i id="barra"></i></div></div></div>
+  </section>
+  <main id="painel">
+    <div class="cab">
+      <div class="linha"><span class="tag">Lesão · joelho</span></div>
+      <h1 id="fT">Lesão do ligamento cruzado anterior</h1>
+      <div class="sub" id="fS">LCA · estruturas: cruzado anterior, meniscos, colateral medial</div>
+      <div id="abas" role="tablist"><button role="tab" data-aba="estudo">Estudo</button><button role="tab" data-aba="paciente">Paciente</button><button role="tab" data-aba="revisao">Revisão</button></div>
+    </div>
+    <div class="passo"><div class="n"><span id="pN">1 de 7</span><div id="prog"></div></div><h2 id="pT"></h2></div>
+    <div id="corpo"></div>
+    <div class="nav"><button id="bAnt">← Anterior</button><button id="bProx">Próximo →</button></div>
+    <details id="fontes"><summary>Fontes desta ficha</summary><ol id="fontesL"></ol><p>Livros conferidos nos PDFs; artigos localizados no PubMed, com DOI. Texto, esquemas e animações são próprios. Modelos 3D: Z-Anatomy (CC BY-SA 4.0), derivados do BodyParts3D (DBCLS).</p></details>
+  </main>
+</div>
+<div id="regiao" hidden>
+  <a href="/app/" id="bAtlas2" aria-label="Voltar para o atlas 3D" style="display:inline-block;margin:0 0 14px;text-decoration:none;font-size:13px;font-weight:600;color:var(--ink2);padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--bg2)">‹ Atlas</a>
+  <div class="marca">Cinesio<i>mecânica</i> · Lesões</div>
+  <h1>Joelho</h1><div class="sub">Revisão de 2 min por condição, com explicação, testes e tratamento.</div>
+  <div id="lista"></div>
+</div>
+<script type="module">
+/* seção de lesões: só para quem tem acesso; o conteúdo vem do cofre privado, como o resto do atlas */
+import { sb, usuario, temAcesso } from '/conta/conta.js';
+const aviso = h => { const c = document.getElementById('carga'); if (c) c.innerHTML = '<div>' + h + '</div>'; };
+try {
+  const u = await usuario();
+  if (!u) location.replace('/entrar/?volta=' + encodeURIComponent(location.pathname + location.search));
+  else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
+  else {
+    const { data, error } = await sb.storage.from('conteudo').download('lesoes.js');
+    if (error) throw error;
+    const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/javascript' }));
+    await import(url); URL.revokeObjectURL(url);
+  }
+} catch (e) { console.error(e); aviso('<b>Não foi possível carregar as lesões</b><span>Verifique sua conexão e tente de novo.</span><br><a href="/app/" style="color:#2fd3c6;font-size:13px">Voltar para o atlas</a>'); }
+</script>
+</body>
+</html>
