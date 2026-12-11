@@ -154,7 +154,11 @@ try {
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
     /* cópia de teste: se existir no cofre um lesoes-teste.js (ficha nova em revisão), usa esse; senão, o mesmo arquivo dos assinantes */
-    let { data, error } = await sb.storage.from('conteudo').download('lesoes-teste.js');
+    /* o painel do Supabase não substitui arquivo de mesmo nome (cria "lesoes-teste (1).js"), então vale o mais recente que começa com lesoes-teste */
+    let data = null, error = null;
+    const { data: lst } = await sb.storage.from('conteudo').list('', { search: 'lesoes-teste', sortBy: { column: 'created_at', order: 'desc' } });
+    const novo = (lst || []).filter(f => /^lesoes-teste.*\.js$/.test(f.name)).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+    if (novo) ({ data, error } = await sb.storage.from('conteudo').download(novo.name));
     if (error || !data) ({ data, error } = await sb.storage.from('conteudo').download('lesoes.js'));
     if (error) throw error;
     const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/javascript' }));
