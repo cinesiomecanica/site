@@ -73,8 +73,8 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td b{color
 </div>
 <script type="module">
 /* Músculo do dia: PROTÓTIPO DE TELA (só na cópia de teste). Os textos vêm dos dados do atlas (cofre), não ficam nesta página.
-   O progresso fica guardado só neste aparelho (localStorage); lembretes no celular e progresso na conta entram na etapa seguinte. */
-import { usuario, temAcesso, carregarDados } from '/conta/conta.js';
+   O progresso fica guardado na conta (tabela musculo_dia, uma linha por pessoa) e numa cópia neste aparelho; os lembretes no celular entram na etapa seguinte. */
+import { sb, usuario, temAcesso, carregarDados } from '/conta/conta.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TRILHA = { nome: 'Ombro', itens: ['Supraspinatus muscle', 'Infraspinatus muscle', 'Teres minor muscle', 'Subscapularis muscle', 'Latissimus dorsi muscle'] };
@@ -85,7 +85,13 @@ let E, INFO, cm = null, win = null, itens = [];
 const CH = 'cm-musculo-dia-prot';
 let ST = { vistos: {}, cfg: { novo: 1, rev: 'auto', n: 3 }, pulo: 0, ultNovo: null, ultRev: null, novosDesdeRev: 0, dias: [] };
 try { const s = JSON.parse(localStorage.getItem(CH) || 'null'); if (s && s.vistos) ST = Object.assign(ST, s); } catch (e) { }
-const salvar = () => { try { localStorage.setItem(CH, JSON.stringify(ST)); } catch (e) { } };
+let UID = null, envio = null, nuvem = 'local';   // nuvem: 'local' (só no aparelho) · 'ok' (guardado na conta) · 'erro'
+const marcaNuvem = () => { const el = document.getElementById('nuvem'); if (el) el.textContent = nuvem === 'ok' ? 'Progresso guardado na sua conta.' : nuvem === 'erro' ? 'Não consegui guardar na conta agora; fica neste aparelho e tento de novo no próximo passo.' : 'Progresso guardado neste aparelho.'; };
+async function enviar() { if (!UID || !sb.from) return; try { const { error } = await sb.from('musculo_dia').upsert({ usuario: UID, estado: ST, atualizado: new Date().toISOString() }); nuvem = error ? 'erro' : 'ok'; if (error) console.warn('progresso', error.message); } catch (e) { nuvem = 'erro'; } marcaNuvem(); }
+const salvar = () => { ST.rev = (ST.rev || 0) + 1; try { localStorage.setItem(CH, JSON.stringify(ST)); } catch (e) { } clearTimeout(envio); envio = setTimeout(enviar, 600); };
+async function buscarNaConta() {   // ao abrir: vale o registro mais adiantado (conta ou aparelho)
+  if (!UID || !sb.from) return; try { const { data, error } = await sb.from('musculo_dia').select('estado').eq('usuario', UID).maybeSingle(); if (error) { nuvem = 'erro'; return; }
+    const r = data && data.estado; if (r && r.vistos && (r.rev || 0) >= (ST.rev || 0)) { ST = Object.assign(ST, r); try { localStorage.setItem(CH, JSON.stringify(ST)); } catch (e) { } nuvem = 'ok'; } else if (ST.rev) await enviar(); else nuvem = 'ok'; } catch (e) { nuvem = 'erro'; } }
 const hoje = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000) + (ST.pulo || 0); };
 const marcarDia = () => { const h = hoje(); if (!ST.dias.includes(h)) ST.dias.push(h); };
 const sequencia = () => { let n = 0, d = hoje(); if (!ST.dias.includes(d)) d--; while (ST.dias.includes(d)) { n++; d--; } return n; };
@@ -141,15 +147,17 @@ function inicio() {
     <div class="cartao"><b>Músculo novo</b><div class="seg" id="sN" style="margin-top:8px">${[[1, 'Todo dia'], [2, 'A cada 2 dias'], [3, 'A cada 3 dias'], [7, '1 por semana']].map(([v, t]) => `<button data-v="${v}" class="${ST.cfg.novo === v ? 'on' : ''}">${t}</button>`).join('')}</div>
       <b>Revisão</b><div class="seg" id="sR" style="margin-top:8px">${Object.entries(NOMES_REV).map(([v, t]) => `<button data-v="${v}" class="${ST.cfg.rev === v ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${ST.cfg.rev === 'auto' ? '<p class="mut" style="margin:0">Cada músculo volta depois de 1, 3, 7, 16 e 35 dias. Se você errar, ele volta no dia seguinte.</p>' : `<div class="seg" id="sQ">${[1, 2, 3, 5, 7].map(v => `<button data-v="${v}" class="${ST.cfg.n === v ? 'on' : ''}">${v}</button>`).join('')}</div><p class="mut" style="margin:0">${ST.cfg.rev === 'dias' ? 'Uma revisão a cada ' + ST.cfg.n + ' dia(s).' : 'Uma revisão a cada ' + ST.cfg.n + ' músculo(s) novo(s).'}</p>`}</div>
-    <div class="cartao"><b>Lembretes no celular</b><p class="mut" style="margin:6px 0 0">Entram na próxima etapa, junto com o progresso guardado na sua conta. Neste protótipo o progresso fica só neste aparelho.</p></div>
+    <div class="cartao"><b>Seu progresso</b><p class="mut" id="nuvem" style="margin:6px 0 0"></p></div>
+    <div class="cartao"><b>Lembretes no celular</b><p class="mut" style="margin:6px 0 0">Entram na próxima etapa.</p></div>
     <h3>Para testar</h3>
     <p class="mut">Hoje no protótipo: dia ${ST.pulo ? '+' + ST.pulo : 'real'}. <button class="link" id="bPula">Avançar um dia</button> · <button class="link" id="bZera">Recomeçar do zero</button></p>`);
+  marcaNuvem();
   $('tN').onclick = () => conhecer(nv, 0); $('tR').onclick = () => lembrar(rv);
   $('sN').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.novo = +b.dataset.v; salvar(); inicio(); } };
   $('sR').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.rev = b.dataset.v; salvar(); inicio(); } };
   if ($('sQ')) $('sQ').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.n = +b.dataset.v; salvar(); inicio(); } };
   $('bPula').onclick = () => { ST.pulo = (ST.pulo || 0) + 1; salvar(); inicio(); };
-  $('bZera').onclick = () => { ST = { vistos: {}, cfg: ST.cfg, pulo: 0, ultNovo: null, ultRev: null, novosDesdeRev: 0, dias: [] }; salvar(); inicio(); };
+  $('bZera').onclick = () => { ST = { vistos: {}, cfg: ST.cfg, pulo: 0, ultNovo: null, ultRev: null, novosDesdeRev: 0, dias: [], rev: ST.rev || 0 }; salvar(); inicio(); };
   if (nv && nvOk) cena(nv, 'm'); else if (rv) cena(rv, 'm'); else if (itens[0]) cena(itens[vistos ? vistos - 1 : 0], 'm');
 }
 
@@ -217,7 +225,7 @@ try {
   if (!u) location.replace('/entrar/?volta=' + encodeURIComponent(location.pathname + location.search));
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
-    const D = await carregarDados(); E = D.e; INFO = D.info;
+    UID = u.id || null; const D = await carregarDados(); E = D.e; INFO = D.info; await buscarNaConta();
     itens = TRILHA.itens.filter(b => INFO[b] && INFO[b].origem && INFO[b].insercao && (INFO[b].acoes || []).length && Object.keys(E).some(n => E[n].b === b && E[n].c === 'musculos'));
     $('app').hidden = false; $('espera').remove(); ajustarQuadro(); addEventListener('resize', ajustarQuadro);
     $('bInicio').onclick = inicio; inicio();

@@ -52,3 +52,19 @@ insert into storage.buckets (id, name, public) values ('conteudo', 'conteudo', f
 drop policy if exists "assinante le conteudo" on storage.objects;
 create policy "assinante le conteudo" on storage.objects for select to authenticated
   using (bucket_id = 'conteudo' and public.tem_acesso());
+
+-- Músculo do dia: progresso e ritmo de cada pessoa (uma linha por conta). Criado em 11/12/2026.
+create table if not exists public.musculo_dia (
+  usuario uuid primary key references auth.users(id) on delete cascade,
+  estado jsonb not null default '{}'::jsonb check (pg_column_size(estado) < 200000),
+  atualizado timestamptz not null default now()
+);
+alter table public.musculo_dia enable row level security;
+revoke all on public.musculo_dia from anon;
+grant select, insert, update on public.musculo_dia to authenticated;
+drop policy if exists "le o proprio progresso" on public.musculo_dia;
+create policy "le o proprio progresso" on public.musculo_dia for select to authenticated using (usuario = auth.uid());
+drop policy if exists "cria o proprio progresso" on public.musculo_dia;
+create policy "cria o proprio progresso" on public.musculo_dia for insert to authenticated with check (usuario = auth.uid() and public.tem_acesso());
+drop policy if exists "atualiza o proprio progresso" on public.musculo_dia;
+create policy "atualiza o proprio progresso" on public.musculo_dia for update to authenticated using (usuario = auth.uid()) with check (usuario = auth.uid() and public.tem_acesso());
