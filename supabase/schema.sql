@@ -68,3 +68,20 @@ drop policy if exists "cria o proprio progresso" on public.musculo_dia;
 create policy "cria o proprio progresso" on public.musculo_dia for insert to authenticated with check (usuario = auth.uid() and public.tem_acesso());
 drop policy if exists "atualiza o proprio progresso" on public.musculo_dia;
 create policy "atualiza o proprio progresso" on public.musculo_dia for update to authenticated using (usuario = auth.uid()) with check (usuario = auth.uid() and public.tem_acesso());
+
+-- Lembretes do Músculo do dia (11/12/2026): inscrições de aviso por aparelho e segredos do servidor. Só a função "lembrete" (chave de serviço) lê e grava.
+create table if not exists public.push_inscricoes (
+  endpoint text primary key,
+  usuario uuid not null references auth.users(id) on delete cascade,
+  p256dh text not null, auth text not null,
+  hora smallint not null default 8 check (hora between 0 and 23),
+  fuso smallint not null default 180,
+  ultimo_dia integer,
+  criado timestamptz not null default now()
+);
+alter table public.push_inscricoes enable row level security;
+revoke all on public.push_inscricoes from anon, authenticated;
+create table if not exists public.push_segredos (id text primary key, valor jsonb not null);
+alter table public.push_segredos enable row level security;
+revoke all on public.push_segredos from anon, authenticated;
+insert into public.push_segredos (id, valor) values ('cron', to_jsonb(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))) on conflict (id) do nothing;
