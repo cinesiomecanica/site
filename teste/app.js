@@ -646,6 +646,7 @@ $('bLado').onclick = () => { soDireito = !soDireito; $('bLado').classList.toggle
 /* ---------- regiões ---------- */
 function regiao(r) {
   if (r === 'lesoes') { location.href = location.pathname.startsWith('/teste') ? '/teste/lesoes/' : '/app/lesoes/'; return; }
+  if (r === 'musculo') { location.href = location.pathname.startsWith('/teste') ? '/teste/musculo/' : '/app/musculo/'; return; }
   if (r === 'aulas') { location.href = location.pathname.startsWith('/teste') ? '/teste/aulas/' : '/app/aulas/'; return; }   // seção de lesões: página própria dentro do atlas
   document.querySelectorAll('#regioes .chip').forEach(b => b.classList.toggle('on', b.dataset.r === r));
   if (MOV.on) sairMov(false); if (AG.on) sairAg(false);
@@ -4124,7 +4125,7 @@ function abaRegioes() {
   painelP('Regiões', '<span class="tag">atlas</span>estudo por articulação', `
     <p>Cada região isola os músculos daquela articulação e traz as fichas, os ligamentos, o movimento com ângulo e torque e as amplitudes seguras.</p>
     <div class="lista">${Object.entries(DADOS.regioes).map(([k, R]) => `<button data-r="${k}"><i></i><span class="lnome">${esc(R.nome)}</span><span class="pl sagital">abrir</span></button>`).join('')}</div>
-    <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : ''}</div>`);
+    <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${'<button data-r="musculo"><i style="background:#ff8a3d"></i><span class="lnome">Músculo do dia: um músculo novo e uma revisão por vez</span></button>' + (window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : '')}</div>`);
   $('tabbar').dataset.fixa = 'regioes'; marcarTab();
 // placeholder curto no celular e corpo inteiro enquadrado acima das abas
 const ajustarCel = () => { $('q').placeholder = CEL() ? 'Buscar…' : 'Buscar osso ou músculo'; if (CEL() && !painelAberto) enquadrarP('corpo', 'ant'); };

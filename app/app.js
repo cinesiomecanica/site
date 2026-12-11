@@ -445,7 +445,7 @@ const CAMADAS = { ossos: null, musculos: null, insercoes: null, articulacoes: nu
 const MESH = {};            // nome -> mesh
 const visCamada = { ossos: true, musculos: true, insercoes: false, articulacoes: false };
 const oculto = new Set();   // ocultados pelo usuário
-let isolado = null, soDireito = false, filtroInsercao = null;
+let isolado = null, soDireito = false, filtroInsercao = null, filtroTipo = null, filtroUmLado = false;   // filtroTipo/filtroUmLado: usados pelo Músculo do dia (só a origem ou só a inserção, só do lado direito)
 function carregar(nome, pct0, pct1, camada = nome) {
   return new Promise((ok, err) => loader.load(`modelo/${nome}.glb`, g => {
     const grp = g.scene; grp.name = nome;
@@ -477,7 +477,7 @@ function aplicarVis() {
     if (window.POSE_ON && (c === 'insercoes' || c === 'articulacoes')) { m.visible = false; continue; }
     if (soDireito && e.l === 'esquerdo') v = false;
     if (isolado && c !== 'ossos' && !isolado.has(n) && !(c === 'insercoes' && filtroInsercao)) v = false;
-    if (c === 'insercoes' && filtroInsercao) v = visCamada.insercoes && e.b === filtroInsercao && (!soDireito || e.l !== 'esquerdo');
+    if (c === 'insercoes' && filtroInsercao) v = visCamada.insercoes && e.b === filtroInsercao && (!(soDireito || filtroUmLado) || e.l !== 'esquerdo') && (!filtroTipo || (filtroTipo === 'origem') === (e.t === 'origem'));
     m.visible = v;
     // mostrando origem/inserção: o músculo fica translúcido para enxergar as marcas no osso
     if (c === 'musculos' && !m.userData.tec0) { const tr = !!filtroInsercao && e.b === filtroInsercao; if (m.material.transparent !== tr) { m.material.transparent = tr; m.material.opacity = tr ? 0.33 : 1; m.material.depthWrite = !tr; m.material.needsUpdate = true; } }
@@ -587,9 +587,18 @@ $('bVoltar').onclick = () => {
   const n = hist.pop(); if (n) { oculto.delete(n); aplicarVis(); toast('Voltou: ' + ((E[n] || {}).n || n)); }
   $('bVoltar').disabled = !hist.length;
 };
+/* Músculo do dia: mostra o esqueleto e um único músculo (lado direito). modo: 'm' só o músculo · 'o' origem · 'i' inserção · 'oi' as duas (com marca, o músculo fica translúcido) */
+async function soMusculo(base, modo = 'm') {
+  if (MOV.on) sairMov(); if (AG.on) sairAg();
+  const marcas = modo !== 'm'; if (marcas) await garantir('insercoes');
+  Object.assign(visCamada, { ossos: true, musculos: true, insercoes: marcas, articulacoes: false }); oculto.clear();
+  isolado = new Set(Object.keys(E).filter(n => E[n].b === base && E[n].c === 'musculos' && E[n].l !== 'esquerdo'));
+  filtroInsercao = marcas ? base : null; filtroTipo = modo === 'o' ? 'origem' : modo === 'i' ? 'insercao' : null; filtroUmLado = true;
+  aplicarVis(); const alvo = [...isolado].find(n => MESH[n]); if (alvo) focar(alvo, marcas ? 2.0 : 2.4); sujar(60);
+}
 function padrao() {
   if (MOV.on) sairMov(); if (AG.on) sairAg(); limparDesvio();
-  oculto.clear(); hist.length = 0; $('bVoltar').disabled = true; isolado = null; filtroInsercao = null; soDireito = false; $('bLado').classList.remove('on');
+  oculto.clear(); hist.length = 0; $('bVoltar').disabled = true; isolado = null; filtroInsercao = null; filtroTipo = null; filtroUmLado = false; soDireito = false; $('bLado').classList.remove('on');
   if (modoTirar) $('bTirar').click();
   Object.assign(visCamada, { ossos: true, musculos: true, insercoes: false, articulacoes: false });
   document.querySelectorAll('#camadas .chip').forEach(b => b.classList.toggle('on', visCamada[b.dataset.c]));
@@ -637,6 +646,7 @@ $('bLado').onclick = () => { soDireito = !soDireito; $('bLado').classList.toggle
 /* ---------- regiões ---------- */
 function regiao(r) {
   if (r === 'lesoes') { location.href = location.pathname.startsWith('/teste') ? '/teste/lesoes/' : '/app/lesoes/'; return; }
+  if (r === 'musculo') { location.href = location.pathname.startsWith('/teste') ? '/teste/musculo/' : '/app/musculo/'; return; }
   if (r === 'aulas') { location.href = location.pathname.startsWith('/teste') ? '/teste/aulas/' : '/app/aulas/'; return; }   // seção de lesões: página própria dentro do atlas
   document.querySelectorAll('#regioes .chip').forEach(b => b.classList.toggle('on', b.dataset.r === r));
   if (MOV.on) sairMov(false); if (AG.on) sairAg(false);
@@ -4115,7 +4125,7 @@ function abaRegioes() {
   painelP('Regiões', '<span class="tag">atlas</span>estudo por articulação', `
     <p>Cada região isola os músculos daquela articulação e traz as fichas, os ligamentos, o movimento com ângulo e torque e as amplitudes seguras.</p>
     <div class="lista">${Object.entries(DADOS.regioes).map(([k, R]) => `<button data-r="${k}"><i></i><span class="lnome">${esc(R.nome)}</span><span class="pl sagital">abrir</span></button>`).join('')}</div>
-    <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : ''}</div>`);
+    <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${'<button data-r="musculo"><i style="background:#ff8a3d"></i><span class="lnome">Músculo do dia: um músculo novo e uma revisão por vez</span></button>' + (window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : '')}</div>`);
   $('tabbar').dataset.fixa = 'regioes'; marcarTab();
 // placeholder curto no celular e corpo inteiro enquadrado acima das abas
 const ajustarCel = () => { $('q').placeholder = CEL() ? 'Buscar…' : 'Buscar osso ou músculo'; if (CEL() && !painelAberto) enquadrarP('corpo', 'ant'); };
@@ -4416,4 +4426,4 @@ setTimeout(() => POSE.pele(), 1200);
 // link direto para o simulador: ?sim=agachamento, terra, stiff, pelvica, remada ou puxada
 { const q = new URLSearchParams(location.search).get('sim'); if (q !== null) setTimeout(() => mostrarSim(EX_S[q] ? q : 'agachamento'), 400); }
 aplicarVis();
-window.__cm = { scene, renderer, NITIDO, LUZ, luzAplicar, SOMBRA, sol, ARQ, FIB, fibras, mostrarLista, focar, TEC, mostrarTecidos, tecItem, SIM, EX_S, BRACOS_S, mostrarSim, defLivre, simDef, simMedir, simTabela, MESH, E, abrir, mostrarCreditos, mostrarLivre, mostrarMarcha, enquadrarP, puxPrep, PUX_V, PUX_C, US, JS, LV, irPreset, mudarL, PRESETS_L, get iso() { return isolado; }, regiao, MOV, setAng: a => { MOV.ang = a; movAplicar(); }, entrarMov, padrao, cam, ctl, THREE, AG, entrarAg, POSE, PE: typeof PE !== 'undefined' ? PE : null, mostrarMov, mostrarArt, listaMov, mostrarDesvio, mostrarFerramenta, listaPostura, setK: k => { AG.k = k; agAplicar(); } };
+window.__cm = { soMusculo, scene, renderer, NITIDO, LUZ, luzAplicar, SOMBRA, sol, ARQ, FIB, fibras, mostrarLista, focar, TEC, mostrarTecidos, tecItem, SIM, EX_S, BRACOS_S, mostrarSim, defLivre, simDef, simMedir, simTabela, MESH, E, abrir, mostrarCreditos, mostrarLivre, mostrarMarcha, enquadrarP, puxPrep, PUX_V, PUX_C, US, JS, LV, irPreset, mudarL, PRESETS_L, get iso() { return isolado; }, regiao, MOV, setAng: a => { MOV.ang = a; movAplicar(); }, entrarMov, padrao, cam, ctl, THREE, AG, entrarAg, POSE, PE: typeof PE !== 'undefined' ? PE : null, mostrarMov, mostrarArt, listaMov, mostrarDesvio, mostrarFerramenta, listaPostura, setK: k => { AG.k = k; agAplicar(); } };
