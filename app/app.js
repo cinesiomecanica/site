@@ -446,12 +446,12 @@ const MESH = {};            // nome -> mesh
 const visCamada = { ossos: true, musculos: true, insercoes: false, articulacoes: false };
 const oculto = new Set();   // ocultados pelo usuário
 let isolado = null, soDireito = false, filtroInsercao = null;
-function carregar(nome, pct0, pct1) {
+function carregar(nome, pct0, pct1, camada = nome) {
   return new Promise((ok, err) => loader.load(`modelo/${nome}.glb`, g => {
     const grp = g.scene; grp.name = nome;
     const J = g.parser.json, A = g.parser.associations;
     const nomeOrig = o => { for (const x of [o, o.parent]) { const a = x && A.get(x); if (a && a.nodes !== undefined) return J.nodes[a.nodes].name.replace(/\.\d{3}$/, ''); } return o.name; };
-    grp.traverse(o => { if (o.isMesh) { const n0 = nomeOrig(o), n = TROCA[n0] || n0; if (!E[n]) { o.visible = false; return; } o.name = n; o.material = material(n, nome); o.userData.camada = nome; MESH[n] = o; o.receiveShadow = true; o.castShadow = nome !== 'insercoes'; } });
+    grp.traverse(o => { if (o.isMesh) { const n0 = nomeOrig(o), n = TROCA[n0] || n0; if (!E[n] || /\.g$/.test(n)) { o.visible = false; return; }   /* '.g' são os letreiros de grupo do Z-Anatomy (ex.: "JOINTS") */ o.name = n; o.material = material(n, camada); o.userData.camada = camada; MESH[n] = o; o.receiveShadow = true; o.castShadow = camada !== 'insercoes'; } });
     scene.add(grp); CAMADAS[nome] = grp; sombrear(); sujar(); ok(grp);
   }, ev => { if (ev.total && $('cBar')) $('cBar').style.width = (pct0 + (pct1 - pct0) * ev.loaded / ev.total) + '%'; }, err));
 }
@@ -463,7 +463,8 @@ await cargaMusc;
 $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombraDados(); formasDados();
 setTimeout(() => { $('dica').style.opacity = 0; }, 6000);
 // camadas extras ficam para quando forem ligadas
-async function garantir(c) { if (!CAMADAS[c]) { await carregar(c, 0, 100); } }
+// peças que o atlas ainda não tinha (ligamentos e bolsas trazidos do Z-Anatomy original): arquivo à parte, carregado junto com os ligamentos, só se o cofre tiver os nomes delas
+async function garantir(c) { if (!CAMADAS[c]) { await carregar(c, 0, 100); if (c === 'articulacoes' && window.__dadosExtra) { try { await carregar('articulacoes-extra', 0, 100, 'articulacoes'); aplicarVis(); } catch (e) { console.warn('peças extras não carregadas', e); } } } }
 
 /* ---------- visibilidade ---------- */
 function aplicarVis() {
@@ -4112,7 +4113,7 @@ function abaRegioes() {
   painelP('Regiões', '<span class="tag">atlas</span>estudo por articulação', `
     <p>Cada região isola os músculos daquela articulação e traz as fichas, os ligamentos, o movimento com ângulo e torque e as amplitudes seguras.</p>
     <div class="lista">${Object.entries(DADOS.regioes).map(([k, R]) => `<button data-r="${k}"><i></i><span class="lnome">${esc(R.nome)}</span><span class="pl sagital">abrir</span></button>`).join('')}</div>
-    <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho: explicação, testes e tratamento</span></button>' : ''}${window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : ''}</div>`);
+    <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : ''}</div>`);
   $('tabbar').dataset.fixa = 'regioes'; marcarTab();
 // placeholder curto no celular e corpo inteiro enquadrado acima das abas
 const ajustarCel = () => { $('q').placeholder = CEL() ? 'Buscar…' : 'Buscar osso ou músculo'; if (CEL() && !painelAberto) enquadrarP('corpo', 'ant'); };

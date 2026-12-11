@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lesões do joelho · Cinesiomecânica</title>
+<title>Lesões · Cinesiomecânica</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0b1118">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -152,7 +152,9 @@ try {
   if (!u) location.replace('/entrar/?volta=' + encodeURIComponent(location.pathname + location.search));
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
-    const { data, error } = await sb.storage.from('conteudo').download('lesoes.js');
+    /* o painel do Supabase não substitui arquivo de mesmo nome; cada publicação sobe com nome novo (lesoes-v2.js...) e o anterior fica de reserva */
+    let { data, error } = await sb.storage.from('conteudo').download('lesoes-v2.js');
+    if (error || !data) ({ data, error } = await sb.storage.from('conteudo').download('lesoes.js'));
     if (error) throw error;
     const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/javascript' }));
     await import(url); URL.revokeObjectURL(url);
