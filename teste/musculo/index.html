@@ -46,7 +46,7 @@ p{margin:0 0 10px}.mut{color:var(--mut);font-size:13px}
 .tarefa.n .ic{background:#0f3a36;color:var(--teal)}.tarefa.r .ic{background:#3d2410;color:var(--or)}.tarefa .vai{margin-left:auto;color:var(--mut)}
 .num{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .num div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.num b{display:block;font-size:20px}.num span{font-size:11px;color:var(--mut)}
-.trilha{display:flex;flex-wrap:wrap;gap:6px}.trilha span{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12px;color:var(--mut)}
+.trilha{display:flex;flex-wrap:wrap;gap:6px}.trilha span,.trilha button{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12px;color:var(--mut);background:none}.trilha button{padding:7px 12px;font-size:13px;font-weight:600}
 .trilha .v{background:#0f3a36;border-color:#17574f;color:var(--teal)}.trilha .d{background:#3d2410;border-color:#6b3d17;color:var(--or)}
 .pts{display:flex;gap:5px;margin-bottom:12px}.pts i{flex:1;height:4px;border-radius:9px;background:var(--line)}.pts i.on{background:var(--teal)}
 .fato{border-left:4px solid var(--teal);background:var(--card);border-radius:0 12px 12px 0;padding:12px 14px;margin-bottom:12px;font-size:16px}
@@ -145,6 +145,7 @@ const pontos = (i, n) => '<div class="pts">' + Array.from({ length: n }, (_, k) 
 const NOMES_REV = { auto: 'Automática', dias: 'A cada tantos dias', novos: 'A cada tantos músculos novos' };
 
 function inicio() {
+  corpo.onclick = null;
   $('bInicio').hidden = true; $('selo').innerHTML = '';
   const nv = proximoNovo(), nvOk = nv && novoLiberado(), rv = candidatoRevisao(), vistos = itens.filter(b => ST.vistos[b]).length, h = hoje();
   const proxRev = itens.filter(b => ST.vistos[b]).map(b => ST.vistos[b].prox).sort((a, b) => a - b)[0];
@@ -155,8 +156,8 @@ function inicio() {
     <button class="tarefa n" id="tN" ${nvOk ? '' : 'disabled'}><span class="ic">＋</span><span><b>Conhecer${nv ? ': ' + esc(nome(nv)) : ''}</b><small>${porque}</small></span><span class="vai">›</span></button>
     <button class="tarefa r" id="tR" ${rv ? '' : 'disabled'}><span class="ic">↻</span><span><b>Lembrar${rv ? ' um músculo já visto' : ''}</b><small>${porqueR}</small></span><span class="vai">›</span></button>
     <h3>Trilha: ${esc(TRILHA.nome)}</h3>
-    <div class="trilha">${itens.map(b => { const v = ST.vistos[b]; return `<span class="${v ? (v.caixa >= 2 ? 'v' : 'd') : ''}">${esc(nome(b))}</span>`; }).join('')}</div>
-    <p class="mut" style="margin-top:8px">Laranja: conhecido. Verde: lembrado em duas revisões seguidas.</p>
+    <div class="trilha" id="trilha">${itens.map(b => { const v = ST.vistos[b]; return v ? `<button data-b="${esc(b)}" class="${v.caixa >= 2 ? 'v' : 'd'}">${esc(nome(b))} ›</button>` : `<span>${esc(nome(b))}</span>`; }).join('')}</div>
+    <p class="mut" style="margin-top:8px">${vistos ? 'Toque num músculo que você já conheceu para rever, com as respostas escondidas até você pedir. ' : ''}Laranja: conhecido. Verde: lembrado em duas revisões seguidas.</p>
     <h3>Seu ritmo</h3>
     <div class="cartao"><b>Músculo novo</b><div class="seg" id="sN" style="margin-top:8px">${[[1, 'Todo dia'], [2, 'A cada 2 dias'], [3, 'A cada 3 dias'], [7, '1 por semana']].map(([v, t]) => `<button data-v="${v}" class="${ST.cfg.novo === v ? 'on' : ''}">${t}</button>`).join('')}</div>
       <b>Revisão</b><div class="seg" id="sR" style="margin-top:8px">${Object.entries(NOMES_REV).map(([v, t]) => `<button data-v="${v}" class="${ST.cfg.rev === v ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -165,6 +166,7 @@ function inicio() {
     <div class="cartao" id="cLemb"></div>
     ${TESTE ? `<h3>Para testar</h3><p class="mut">Hoje na cópia de teste: dia ${ST.pulo ? '+' + ST.pulo : 'real'}. <button class="link" id="bPula">Avançar um dia</button> · <button class="link" id="bZera">Recomeçar do zero</button></p>` : ''}`);
   marcaNuvem(); cartaoLembretes();
+  $('trilha').onclick = e => { const b = e.target.closest('button[data-b]'); if (b) rever(b.dataset.b); };
   $('tN').onclick = () => conhecer(nv, 0); $('tR').onclick = () => lembrar(rv);
   $('sN').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.novo = +b.dataset.v; salvar(); inicio(); } };
   $('sR').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.rev = b.dataset.v; salvar(); inicio(); } };
@@ -206,6 +208,20 @@ function cartaoLembretes() {
   el.innerHTML = h;
   const s = document.getElementById('lHora'); if (s) s.onchange = () => { LEMB.hora = +s.value; if (LEMB.sub) ligarLembretes(); };
   const on = document.getElementById('lOn'); if (on) on.onclick = ligarLembretes; const off = document.getElementById('lOff'); if (off) off.onclick = desligarLembretes; const t = document.getElementById('lTeste'); if (t) t.onclick = testarLembrete;
+}
+
+/* Rever um músculo já conhecido: as respostas ficam escondidas até a pessoa tocar em "Mostrar" (não mexe no calendário das revisões) */
+function rever(b) {
+  $('bInicio').hidden = false; const I = INFO[b], ab = new Set();
+  const acoes = (I.acoes || []).map(a => `${esc(a.movimento)} <span class="mut">(${esc(a.articulacao)})</span>`).join('<br>');
+  const campos = [['o', 'Origem', esc(I.origem), 'o'], ['i', 'Inserção (onde o tendão se prende)', esc(I.insercao), 'i'], ['a', 'Ações', acoes, ''], ['n', 'Inervação', esc(I.inervacao || '—'), ''], ['p', 'Na prática', esc(I.notas || ''), '']].filter(c => c[2]);
+  const desenha = () => { cena(b, (ab.has('o') ? 'o' : '') + (ab.has('i') ? 'i' : '') || 'm');
+    tela(`<span class="etq r">Rever</span><h2>${esc(nome(b))}</h2><p class="mut">Tente lembrar antes de tocar em Mostrar. Rever aqui não muda as datas das suas revisões.</p>` +
+      campos.map(c => `<div class="fato ${c[3]}"><small>${c[1]}</small>${ab.has(c[0]) ? c[2] : `<button class="link" data-c="${c[0]}">Mostrar</button>`}</div>`).join('') +
+      (ab.size < campos.length ? '<p><button class="link" data-c="*">Mostrar tudo</button></p>' : '<p><button class="link" data-c="-">Esconder tudo</button></p>'), '<button id="bF">Voltar ao início</button>');
+    $('bF').onclick = inicio; };
+  corpo.onclick = e => { const x = e.target.closest('button[data-c]'); if (!x) return; const c = x.dataset.c; if (c === '*') campos.forEach(k => ab.add(k[0])); else if (c === '-') ab.clear(); else ab.add(c); const y = corpo.scrollTop; desenha(); corpo.scrollTop = y; };
+  desenha();
 }
 
 /* Etapa 1: conhecer, em cinco toques */

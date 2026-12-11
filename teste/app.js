@@ -466,7 +466,8 @@ $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombra
 setTimeout(() => { $('dica').style.opacity = 0; }, 6000);
 // camadas extras ficam para quando forem ligadas
 // peças que o atlas ainda não tinha (ligamentos e bolsas trazidos do Z-Anatomy original): arquivo à parte, carregado junto com os ligamentos, só se o cofre tiver os nomes delas
-async function garantir(c) { if (!CAMADAS[c]) { await carregar(c, 0, 100); if (c === 'articulacoes' && window.__dadosExtra) { try { await carregar('articulacoes-extra', 0, 100, 'articulacoes'); aplicarVis(); } catch (e) { console.warn('peças extras não carregadas', e); } } } }
+const carregandoCamada = {};   // uma camada pedida duas vezes ao mesmo tempo (toques rápidos) baixa uma vez só; antes as peças vinham em dobro e as cópias ficavam sempre visíveis
+function garantir(c) { if (CAMADAS[c]) return Promise.resolve(); if (!carregandoCamada[c]) carregandoCamada[c] = (async () => { await carregar(c, 0, 100); if (c === 'articulacoes' && window.__dadosExtra) { try { await carregar('articulacoes-extra', 0, 100, 'articulacoes'); aplicarVis(); } catch (e) { console.warn('peças extras não carregadas', e); } } })().finally(() => { delete carregandoCamada[c]; }); return carregandoCamada[c]; }
 
 /* ---------- visibilidade ---------- */
 function aplicarVis() {
@@ -590,7 +591,8 @@ $('bVoltar').onclick = () => {
 /* Músculo do dia: mostra o esqueleto e um único músculo (lado direito). modo: 'm' só o músculo · 'o' origem · 'i' inserção · 'oi' as duas (com marca, o músculo fica translúcido) */
 async function soMusculo(base, modo = 'm') {
   if (MOV.on) sairMov(); if (AG.on) sairAg();
-  const marcas = modo !== 'm'; if (marcas) await garantir('insercoes');
+  const vez = soMusculo.vez = (soMusculo.vez || 0) + 1, marcas = modo !== 'm'; if (marcas) await garantir('insercoes');
+  if (vez !== soMusculo.vez) return;   // já veio outro pedido enquanto a camada baixava: vale o mais recente
   Object.assign(visCamada, { ossos: true, musculos: true, insercoes: marcas, articulacoes: false }); oculto.clear();
   isolado = new Set(Object.keys(E).filter(n => E[n].b === base && E[n].c === 'musculos' && E[n].l !== 'esquerdo'));
   filtroInsercao = marcas ? base : null; filtroTipo = modo === 'o' ? 'origem' : modo === 'i' ? 'insercao' : null; filtroUmLado = true;
