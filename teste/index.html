@@ -198,6 +198,14 @@ html.cel .painel.on{transform:none}html.cel .painel.max{height:calc(100vh - 122p
 html.cel .painel.min .p-b{display:none}
 html.cel .p-h{cursor:grab;touch-action:none;padding-top:20px;position:relative}html.cel .p-h::before{content:"";position:absolute;top:8px;left:50%;width:42px;height:5px;margin-left:-21px;border-radius:3px;background:var(--line)}
 html.cel .p-h h2{font-size:20px}html.cel .p-h .x{width:38px;height:38px}
+html.cel .painel:has(.topicos):not(.max):not(.min){height:38vh}
+html.cel body:has(.painel.on) #zoomBox{left:10px;right:auto;bottom:calc(46vh + 68px + env(safe-area-inset-bottom))}
+html.cel body:has(.painel.on .topicos) #zoomBox{bottom:calc(38vh + 68px + env(safe-area-inset-bottom))}
+html.cel body:has(.painel.on.min) #zoomBox{bottom:calc(152px + env(safe-area-inset-bottom))}html.cel body:has(.painel.on.max) #zoomBox{display:none}
+html.cel .p-b .topicos{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px -4px 12px;padding:2px 4px}html.cel .p-b .topicos::-webkit-scrollbar{display:none}
+html.cel .p-b .topicos button{flex:none;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:#ffffff08;font-size:13.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
+html.cel .p-b .topicos button.on{background:var(--ac);border-color:var(--ac);color:#1a1203}
+html.cel .p-b:has(.topicos) .acoes{margin-top:0}html.cel .p-b:has(.topicos) #pTop>h3:first-child{display:none}
 html.cel .p-b{padding-bottom:28px}html.cel .p-b p,html.cel .p-b li{font-size:15px}
 html.cel .p-b input[type=range]{height:34px}html.cel .seg button,html.cel .acoes button{padding:9px 14px;font-size:13.5px}
 html.cel .lista button{padding:12px 2px;font-size:15px}html.cel .lv summary{padding:14px 12px}
