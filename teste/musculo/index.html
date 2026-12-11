@@ -108,28 +108,13 @@ function ajustarQuadro() { const w = palco.clientWidth, h = palco.clientHeight;
   if (w + 430 >= 900) { fr.style.width = (w + 430) + 'px'; fr.style.height = (h + 128) + 'px'; fr.style.top = '-64px'; }
   else { fr.style.width = w + 'px'; fr.style.height = (2 * (h + 206)) + 'px'; fr.style.top = '-140px'; } }
 function esperarAtlas() { return new Promise((ok, erro) => { const t0 = Date.now(); const id = setInterval(() => {
-  try { const w = fr.contentWindow; if (w && w.__cm && w.__cm.MESH && Object.keys(w.__cm.MESH).length > 50) { clearInterval(id); ok(w); } } catch (e) { clearInterval(id); erro(e); }
+  try { const w = fr.contentWindow; if (w && w.__cm && w.__cm.soMusculo && Object.keys(w.__cm.MESH).length > 50) { clearInterval(id); ok(w); } } catch (e) { clearInterval(id); erro(e); }
   if (Date.now() - t0 > 180000) { clearInterval(id); erro(new Error('tempo esgotado')); } }, 250); }); }
-async function ligarMarcas() {   // carrega a camada de origem e inserção (pelo próprio botão do atlas) e espera as peças chegarem
-  const temMarca = () => Object.values(cm.MESH).some(m => m.userData.camada === 'insercoes');
-  if (!temMarca()) { const b = win.document.querySelector('[data-c=insercoes]'); if (b) b.click(); }
-  for (let i = 0; i < 240 && !temMarca(); i++) await new Promise(r => setTimeout(r, 250));
-}
-const opaco = new Map(); let pend = null;
-function cena(base, modo) {   // modo: 'm' só o músculo · 'o' origem · 'i' inserção · 'oi' as duas · músculo translúcido quando há marca
-  pend = [base, modo]; if (!cm) return;
-  for (const [n, m] of Object.entries(cm.MESH)) { const e = E[n] || {}, c = m.userData.camada;
-    let v = c === 'ossos';
-    if (c === 'musculos') v = e.b === base && e.l !== 'esquerdo';
-    if (c === 'insercoes') v = e.b === base && e.l !== 'esquerdo' && ((modo.includes('o') && e.t === 'origem') || (modo.includes('i') && e.t !== 'origem'));
-    m.visible = v;
-    if (c === 'musculos' && v) { if (!opaco.has(n)) { opaco.set(n, m.material); } const fino = modo !== 'm';
-      if (fino) { const k = opaco.get(n).clone(); k.transparent = true; k.opacity = 0.28; k.depthWrite = false; m.material = k; } else m.material = opaco.get(n); }
-  }
-  const alvo = Object.keys(cm.MESH).find(n => (E[n] || {}).b === base && cm.MESH[n].userData.camada === 'musculos' && E[n].l !== 'esquerdo');
-  if (alvo) cm.focar(alvo, modo === 'm' ? 2.4 : 2.0);
-  try { cm.ctl.dispatchEvent({ type: 'change' }); } catch (e) { }
+let pend = null;
+function cena(base, modo) {   // modo: 'm' só o músculo · 'o' origem · 'i' inserção · 'oi' as duas (o atlas deixa o músculo translúcido quando há marca)
+  pend = [base, modo];
   $('selo').innerHTML = (modo.includes('o') ? '<span class="o">origem</span>' : '') + (modo.includes('i') ? '<span class="i">inserção</span>' : '');
+  if (cm && cm.soMusculo) cm.soMusculo(base, modo).catch(e => console.warn('modelo', e));
 }
 const temMarca = (b, t) => Object.keys(E).some(n => E[n].b === b && E[n].c === 'insercoes' && E[n].l !== 'esquerdo' && (t === 'o' ? E[n].t === 'origem' : E[n].t !== 'origem'));
 
@@ -239,7 +224,7 @@ try {
     fr.src = '/teste/?versao=computador&aula=1';
     win = await esperarAtlas(); cm = win.__cm;
     const st = win.document.createElement('style'); st.textContent = 'header.top,#camadas,#ferr,#movbar,#dica,#painel,#tabbar,.cred,#versao,#sug,#toast,#carga,#zoomBox,#aulaBar,#laser{display:none!important}'; win.document.head.appendChild(st);
-    await ligarMarcas(); $('carga').remove(); if (pend) cena(...pend);
+    $('carga').remove(); if (pend) cena(...pend);
   }
 } catch (e) { console.error(e); aviso('<span>Não foi possível abrir. Verifique sua conexão e tente de novo.<br><a href="/teste/" style="color:#2fd3c6">Voltar para o atlas</a></span>'); }
 </script>

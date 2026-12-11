@@ -445,7 +445,7 @@ const CAMADAS = { ossos: null, musculos: null, insercoes: null, articulacoes: nu
 const MESH = {};            // nome -> mesh
 const visCamada = { ossos: true, musculos: true, insercoes: false, articulacoes: false };
 const oculto = new Set();   // ocultados pelo usuário
-let isolado = null, soDireito = false, filtroInsercao = null;
+let isolado = null, soDireito = false, filtroInsercao = null, filtroTipo = null, filtroUmLado = false;   // filtroTipo/filtroUmLado: usados pelo Músculo do dia (só a origem ou só a inserção, só do lado direito)
 function carregar(nome, pct0, pct1, camada = nome) {
   return new Promise((ok, err) => loader.load(`modelo/${nome}.glb`, g => {
     const grp = g.scene; grp.name = nome;
@@ -475,7 +475,7 @@ function aplicarVis() {
     if (window.POSE_ON && (c === 'insercoes' || c === 'articulacoes')) { m.visible = false; continue; }
     if (soDireito && e.l === 'esquerdo') v = false;
     if (isolado && c !== 'ossos' && !isolado.has(n) && !(c === 'insercoes' && filtroInsercao)) v = false;
-    if (c === 'insercoes' && filtroInsercao) v = visCamada.insercoes && e.b === filtroInsercao && (!soDireito || e.l !== 'esquerdo');
+    if (c === 'insercoes' && filtroInsercao) v = visCamada.insercoes && e.b === filtroInsercao && (!(soDireito || filtroUmLado) || e.l !== 'esquerdo') && (!filtroTipo || (filtroTipo === 'origem') === (e.t === 'origem'));
     m.visible = v;
     // mostrando origem/inserção: o músculo fica translúcido para enxergar as marcas no osso
     if (c === 'musculos' && !m.userData.tec0) { const tr = !!filtroInsercao && e.b === filtroInsercao; if (m.material.transparent !== tr) { m.material.transparent = tr; m.material.opacity = tr ? 0.33 : 1; m.material.depthWrite = !tr; m.material.needsUpdate = true; } }
@@ -585,9 +585,18 @@ $('bVoltar').onclick = () => {
   const n = hist.pop(); if (n) { oculto.delete(n); aplicarVis(); toast('Voltou: ' + ((E[n] || {}).n || n)); }
   $('bVoltar').disabled = !hist.length;
 };
+/* Músculo do dia: mostra o esqueleto e um único músculo (lado direito). modo: 'm' só o músculo · 'o' origem · 'i' inserção · 'oi' as duas (com marca, o músculo fica translúcido) */
+async function soMusculo(base, modo = 'm') {
+  if (MOV.on) sairMov(); if (AG.on) sairAg();
+  const marcas = modo !== 'm'; if (marcas) await garantir('insercoes');
+  Object.assign(visCamada, { ossos: true, musculos: true, insercoes: marcas, articulacoes: false }); oculto.clear();
+  isolado = new Set(Object.keys(E).filter(n => E[n].b === base && E[n].c === 'musculos' && E[n].l !== 'esquerdo'));
+  filtroInsercao = marcas ? base : null; filtroTipo = modo === 'o' ? 'origem' : modo === 'i' ? 'insercao' : null; filtroUmLado = true;
+  aplicarVis(); const alvo = [...isolado].find(n => MESH[n]); if (alvo) focar(alvo, marcas ? 2.0 : 2.4); sujar(60);
+}
 function padrao() {
   if (MOV.on) sairMov(); if (AG.on) sairAg(); limparDesvio();
-  oculto.clear(); hist.length = 0; $('bVoltar').disabled = true; isolado = null; filtroInsercao = null; soDireito = false; $('bLado').classList.remove('on');
+  oculto.clear(); hist.length = 0; $('bVoltar').disabled = true; isolado = null; filtroInsercao = null; filtroTipo = null; filtroUmLado = false; soDireito = false; $('bLado').classList.remove('on');
   if (modoTirar) $('bTirar').click();
   Object.assign(visCamada, { ossos: true, musculos: true, insercoes: false, articulacoes: false });
   document.querySelectorAll('#camadas .chip').forEach(b => b.classList.toggle('on', visCamada[b.dataset.c]));
@@ -4415,4 +4424,4 @@ setTimeout(() => POSE.pele(), 1200);
 // link direto para o simulador: ?sim=agachamento, terra, stiff, pelvica, remada ou puxada
 { const q = new URLSearchParams(location.search).get('sim'); if (q !== null) setTimeout(() => mostrarSim(EX_S[q] ? q : 'agachamento'), 400); }
 aplicarVis();
-window.__cm = { scene, renderer, NITIDO, LUZ, luzAplicar, SOMBRA, sol, ARQ, FIB, fibras, mostrarLista, focar, TEC, mostrarTecidos, tecItem, SIM, EX_S, BRACOS_S, mostrarSim, defLivre, simDef, simMedir, simTabela, MESH, E, abrir, mostrarCreditos, mostrarLivre, mostrarMarcha, enquadrarP, puxPrep, PUX_V, PUX_C, US, JS, LV, irPreset, mudarL, PRESETS_L, get iso() { return isolado; }, regiao, MOV, setAng: a => { MOV.ang = a; movAplicar(); }, entrarMov, padrao, cam, ctl, THREE, AG, entrarAg, POSE, PE: typeof PE !== 'undefined' ? PE : null, mostrarMov, mostrarArt, listaMov, mostrarDesvio, mostrarFerramenta, listaPostura, setK: k => { AG.k = k; agAplicar(); } };
+window.__cm = { soMusculo, scene, renderer, NITIDO, LUZ, luzAplicar, SOMBRA, sol, ARQ, FIB, fibras, mostrarLista, focar, TEC, mostrarTecidos, tecItem, SIM, EX_S, BRACOS_S, mostrarSim, defLivre, simDef, simMedir, simTabela, MESH, E, abrir, mostrarCreditos, mostrarLivre, mostrarMarcha, enquadrarP, puxPrep, PUX_V, PUX_C, US, JS, LV, irPreset, mudarL, PRESETS_L, get iso() { return isolado; }, regiao, MOV, setAng: a => { MOV.ang = a; movAplicar(); }, entrarMov, padrao, cam, ctl, THREE, AG, entrarAg, POSE, PE: typeof PE !== 'undefined' ? PE : null, mostrarMov, mostrarArt, listaMov, mostrarDesvio, mostrarFerramenta, listaPostura, setK: k => { AG.k = k; agAplicar(); } };
