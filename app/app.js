@@ -626,16 +626,28 @@ function abrir(nome) {
   } else {
     h += `<p style="color:var(--ink3)">Estrutura do modelo sem ficha própria.</p>`;
   }
-  h += `<div class="acoes">`;
-  if (e.c === 'musculos') h += `<button class="pri" data-a="oi">Ver origem e inserção</button>`;
-  h += `<button data-a="iso">${isolado ? 'Mostrar todos' : 'Isolar'}</button><button data-a="ocu">Tirar</button></div>`;
-  if (inf && inf.fontes) h += `<div class="fontes">Fontes: ${inf.fontes.map(esc).join(' · ')}${!FIBTXT[base] || FIBTXT[base][1] == null ? '' : FIBTXT[base][4] === 'H' ? ' · Holzbaur, Murray e Delp (2005). A model of the upper extremity for simulating musculoskeletal surgery and analyzing neuromuscular control. Ann Biomed Eng 33:829-40, tabela 1.' : ' · Ward, Eng, Smallwood e Lieber (2009). Are current measurements of lower extremity muscle architecture accurate? Clin Orthop Relat Res 467:1074-82.'}</div>`;
+  let ac = `<div class="acoes">`;
+  if (e.c === 'musculos') ac += `<button class="pri" data-a="oi">Ver origem e inserção</button>`;
+  ac += `<button data-a="iso">${isolado ? 'Mostrar todos' : 'Isolar'}</button><button data-a="ocu">Tirar</button></div>`;
+  const topicos = CEL() && inf ? [] : null;   // celular (cópia de teste): a ficha vira tópicos, um por vez, e o painel fica mais baixo para o modelo aparecer
+  if (topicos) {
+    topicos.push(['Resumo', `<p>${esc(inf.resumo)}</p>`]);
+    if (inf.origem) topicos.push(['Origem e inserção', `<div class="oi"><span class="o">Origem</span><div>${esc(inf.origem)}</div><span class="e">Inserção</span><div>${esc(inf.insercao)}</div><span class="n">Inervação</span><div>${esc(inf.inervacao)}</div></div>`]);
+    if (inf.acoes) topicos.push(['Ações', `<table class="ac"><tr><th>Movimento</th><th>Plano</th><th>Eixo</th></tr>${inf.acoes.map(a => `<tr><td><b>${esc(a.movimento)}</b><br><small style="color:var(--ink3)">${esc(a.articulacao)}</small></td><td>${a.plano.split('/').map(p => `<span class="pl ${p}">${esc(p)}</span>`).join(' ')}</td><td>${esc(a.eixo)}</td></tr>`).join('')}</table>`]);
+    const fb = fibFicha(base); if (fb) topicos.push(['Fibras', fb]);
+    if (inf.notas) topicos.push([inf.tipo === 'osso' ? 'Pontos importantes' : 'Na prática', `<p>${esc(inf.notas)}</p>`]);
+    let ti = topicos.findIndex(t => t[0] === abrir.topico); if (ti < 0) ti = 0;
+    h = ac + `<div class="topicos">${topicos.map((t, k) => `<button data-k="${k}" class="${k === ti ? 'on' : ''}">${t[0]}</button>`).join('')}${inf.fontes ? `<button data-k="f">Fontes</button>` : ''}</div><div id="pTop">${topicos[ti][1]}</div>`;
+  } else h += ac;
+  if (inf && inf.fontes) h += `<div class="fontes"${topicos ? ' hidden' : ''}>Fontes: ${inf.fontes.map(esc).join(' · ')}${!FIBTXT[base] || FIBTXT[base][1] == null ? '' : FIBTXT[base][4] === 'H' ? ' · Holzbaur, Murray e Delp (2005). A model of the upper extremity for simulating musculoskeletal surgery and analyzing neuromuscular control. Ann Biomed Eng 33:829-40, tabela 1.' : ' · Ward, Eng, Smallwood e Lieber (2009). Are current measurements of lower extremity muscle architecture accurate? Clin Orthop Relat Res 467:1074-82.'}</div>`;
   $('pB').innerHTML = h; $('painel').classList.add('on'); $('pB').scrollTop = 0; painelAberto = true; resize(); lstVoltar();
+  if (topicos) $('pB').querySelector('.topicos').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const f = b.dataset.k === 'f', fo = $('pB').querySelector('.fontes');
+    $('pB').querySelectorAll('.topicos button').forEach(x => x.classList.toggle('on', x === b)); $('pTop').hidden = f; if (fo) fo.hidden = !f; if (!f) { $('pTop').innerHTML = topicos[+b.dataset.k][1]; abrir.topico = topicos[+b.dataset.k][0]; } $('pB').scrollTop = 0; };
   $('pB').querySelector('.acoes').onclick = async ev => {
     const a = ev.target.closest('button'); if (!a) return;
     if (a.dataset.a === 'ocu') tirar(nome);
     if (a.dataset.a === 'iso') { isolado = isolado ? null : new Set([nome]); aplicarVis(); abrir(nome); }
-    if (a.dataset.a === 'oi') { await garantir('insercoes'); visCamada.insercoes = true; document.querySelector('[data-c=insercoes]').classList.add('on'); filtroInsercao = e.b; isolado = new Set([nome]); aplicarVis(); abrir(nome);
+    if (a.dataset.a === 'oi') { await garantir('insercoes'); visCamada.insercoes = true; document.querySelector('[data-c=insercoes]').classList.add('on'); filtroInsercao = e.b; isolado = new Set([nome]); aplicarVis(); abrir.topico = 'Origem e inserção'; abrir(nome);
       focar(nome, 2.4); }
   };
 }
@@ -4123,6 +4135,7 @@ new MutationObserver(marcarTab).observe($('painel'), { attributes: true, attribu
 function abaRegioes() {
   document.querySelectorAll('#regioes .chip').forEach(b => b.classList.remove('on')); limparDesvio();
   painelP('Regiões', '<span class="tag">atlas</span>estudo por articulação', `
+    <button class="simcard" data-r="musculo"><b>Músculo do dia <span>novo</span></b><small>Um músculo novo e uma revisão por vez, com lembrete no celular. Toque para abrir.</small></button>
     <p>Cada região isola os músculos daquela articulação e traz as fichas, os ligamentos, o movimento com ângulo e torque e as amplitudes seguras.</p>
     <div class="lista">${Object.entries(DADOS.regioes).map(([k, R]) => `<button data-r="${k}"><i></i><span class="lnome">${esc(R.nome)}</span><span class="pl sagital">abrir</span></button>`).join('')}</div>
     <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${'<button data-r="musculo"><i style="background:#ff8a3d"></i><span class="lnome">Músculo do dia: um músculo novo e uma revisão por vez</span></button>' + (window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : '')}</div>`);
@@ -4136,6 +4149,7 @@ function abaMais() {
   document.querySelectorAll('#regioes .chip').forEach(b => b.classList.remove('on'));
   const cheia = !!document.fullscreenElement;
   painelP('Mais', '<span class="tag">opções</span>', `
+    <button class="simcard" data-m="musculo"><b>Músculo do dia <span>novo</span></b><small>Um músculo novo e uma revisão por vez, com lembrete no celular. Toque para abrir.</small></button>
     <h3>Versão</h3><p>Você está usando a <b>versão para ${CEL() ? 'celular' : 'computador'}</b>.</p>
     <div class="acoes"><button class="pri" data-m="versao">Trocar para a versão ${CEL() ? 'do computador' : 'do celular'}</button>${document.documentElement.requestFullscreen ? `<button data-m="cheia">${cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>` : ''}<button data-m="padrao">⟲ Voltar ao modelo padrão</button></div>
     <h3>Como usar</h3><ul>
@@ -4153,6 +4167,7 @@ addEventListener('versao', ajustarCel); ajustarCel();
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.m === 'versao') { escolherVersao(CEL() ? 'pc' : 'cel'); abaMais(); }
     if (b.dataset.m === 'cheia') { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}).finally(() => setTimeout(abaMais, 300)); }
+    if (b.dataset.m === 'musculo') regiao('musculo');
     if (b.dataset.m === 'padrao') padrao();
     if (b.dataset.m === 'creditos') mostrarCreditos();
   };

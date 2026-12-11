@@ -4135,6 +4135,7 @@ new MutationObserver(marcarTab).observe($('painel'), { attributes: true, attribu
 function abaRegioes() {
   document.querySelectorAll('#regioes .chip').forEach(b => b.classList.remove('on')); limparDesvio();
   painelP('Regiões', '<span class="tag">atlas</span>estudo por articulação', `
+    <button class="simcard" data-r="musculo"><b>Músculo do dia <span>novo</span></b><small>Um músculo novo e uma revisão por vez, com lembrete no celular. Toque para abrir.</small></button>
     <p>Cada região isola os músculos daquela articulação e traz as fichas, os ligamentos, o movimento com ângulo e torque e as amplitudes seguras.</p>
     <div class="lista">${Object.entries(DADOS.regioes).map(([k, R]) => `<button data-r="${k}"><i></i><span class="lnome">${esc(R.nome)}</span><span class="pl sagital">abrir</span></button>`).join('')}</div>
     <h3>Também</h3><div class="lista"><button data-t="tecidos"><i style="background:#f2c879"></i><span class="lnome">Tecidos: tendões, cartilagens e fáscias</span></button><button data-t="movimento"><i style="background:var(--ac)"></i><span class="lnome">Movimento: todas as articulações, exercícios, modo livre e marcha</span></button><button data-t="postura"><i style="background:#ff6b8b"></i><span class="lnome">Postura: desvios, cadeias, fio de prumo e ângulo Q</span></button>${window.__temLesoes ? '<button data-r="lesoes"><i style="background:#ff6b1a"></i><span class="lnome">Lesões do joelho e do ombro: explicação, testes e tratamento</span></button>' : ''}${'<button data-r="musculo"><i style="background:#ff8a3d"></i><span class="lnome">Músculo do dia: um músculo novo e uma revisão por vez</span></button>' + (window.__temAulas ? '<button data-r="aulas"><i style="background:#ffb938"></i><span class="lnome">Aulas: avaliação postural em 11 aulas guiadas</span></button>' : '')}</div>`);
@@ -4148,6 +4149,7 @@ function abaMais() {
   document.querySelectorAll('#regioes .chip').forEach(b => b.classList.remove('on'));
   const cheia = !!document.fullscreenElement;
   painelP('Mais', '<span class="tag">opções</span>', `
+    <button class="simcard" data-m="musculo"><b>Músculo do dia <span>novo</span></b><small>Um músculo novo e uma revisão por vez, com lembrete no celular. Toque para abrir.</small></button>
     <h3>Versão</h3><p>Você está usando a <b>versão para ${CEL() ? 'celular' : 'computador'}</b>.</p>
     <div class="acoes"><button class="pri" data-m="versao">Trocar para a versão ${CEL() ? 'do computador' : 'do celular'}</button>${document.documentElement.requestFullscreen ? `<button data-m="cheia">${cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>` : ''}<button data-m="padrao">⟲ Voltar ao modelo padrão</button></div>
     <h3>Como usar</h3><ul>
@@ -4165,6 +4167,7 @@ addEventListener('versao', ajustarCel); ajustarCel();
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.m === 'versao') { escolherVersao(CEL() ? 'pc' : 'cel'); abaMais(); }
     if (b.dataset.m === 'cheia') { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}).finally(() => setTimeout(abaMais, 300)); }
+    if (b.dataset.m === 'musculo') regiao('musculo');
     if (b.dataset.m === 'padrao') padrao();
     if (b.dataset.m === 'creditos') mostrarCreditos();
   };
