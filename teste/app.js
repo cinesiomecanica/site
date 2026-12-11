@@ -451,7 +451,7 @@ function carregar(nome, pct0, pct1, camada = nome) {
     const grp = g.scene; grp.name = nome;
     const J = g.parser.json, A = g.parser.associations;
     const nomeOrig = o => { for (const x of [o, o.parent]) { const a = x && A.get(x); if (a && a.nodes !== undefined) return J.nodes[a.nodes].name.replace(/\.\d{3}$/, ''); } return o.name; };
-    grp.traverse(o => { if (o.isMesh) { const n0 = nomeOrig(o), n = TROCA[n0] || n0; if (!E[n] || /\.g$/.test(n)) { o.visible = false; return; }   // '.g' são os letreiros de grupo do Z-Anatomy (ex.: "JOINTS") o.name = n; o.material = material(n, camada); o.userData.camada = camada; MESH[n] = o; o.receiveShadow = true; o.castShadow = camada !== 'insercoes'; } });
+    grp.traverse(o => { if (o.isMesh) { const n0 = nomeOrig(o), n = TROCA[n0] || n0; if (!E[n] || /\.g$/.test(n)) { o.visible = false; return; }   /* '.g' são os letreiros de grupo do Z-Anatomy (ex.: "JOINTS") */ o.name = n; o.material = material(n, camada); o.userData.camada = camada; MESH[n] = o; o.receiveShadow = true; o.castShadow = camada !== 'insercoes'; } });
     scene.add(grp); CAMADAS[nome] = grp; sombrear(); sujar(); ok(grp);
   }, ev => { if (ev.total && $('cBar')) $('cBar').style.width = (pct0 + (pct1 - pct0) * ev.loaded / ev.total) + '%'; }, err));
 }
