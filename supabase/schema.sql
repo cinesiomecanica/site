@@ -85,3 +85,8 @@ create table if not exists public.push_segredos (id text primary key, valor json
 alter table public.push_segredos enable row level security;
 revoke all on public.push_segredos from anon, authenticated;
 insert into public.push_segredos (id, valor) values ('cron', to_jsonb(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))) on conflict (id) do nothing;
+
+-- Agendamento dos lembretes (11/12/2026): de hora em hora, no minuto 5, o banco chama a função "lembrete" (publicada com "Verify JWT" desligado; ela confere o segredo abaixo).
+create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_net with schema extensions;
+select cron.schedule('musculo-do-dia-lembretes', '5 * * * *', $cron$ select net.http_post(url := 'https://aerupdmyhpqyjddfhzlu.supabase.co/functions/v1/lembrete', headers := jsonb_build_object('Content-Type','application/json','x-cron',(select valor #>> '{}' from public.push_segredos where id = 'cron')), body := '{"acao":"disparar"}'::jsonb) $cron$);
