@@ -17,3 +17,7 @@ Modificações feitas no Cinesiomecânica
 Os autores dos modelos originais não endossam o Cinesiomecânica nem o uso que ele faz dos modelos.
 Esta licença vale só para os arquivos de modelo desta pasta. O código, os textos, as fichas e o design
 do site não estão sob esta licença.
+
+articulacoes-extra.glb: peças do mesmo Z-Anatomy (arquivo original Startup.blend, CC BY-SA 4.0) que não estavam na seleção inicial,
+com a subdivisão e a espessura definidas no original. Em 11/12/2026: ligamento coracoacromial, ligamento acromioclavicular,
+ligamentos conoide e trapezoide, disco da articulação acromioclavicular, bolsas subacromial e subdeltóidea (os dois lados).

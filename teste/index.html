@@ -333,6 +333,12 @@ try {
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
     window.__DADOS = await carregarDados();
+    // cópia de teste: nomes e fichas de peças novas (dados-extra*.json no cofre, o mais recente), somados aos dados do atlas
+    try {
+      const { data: lx } = await sb.storage.from('conteudo').list('', { search: 'dados-extra' });
+      const nx = (lx || []).filter(f => /^dados-extra.*\.json$/.test(f.name)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+      if (nx) { const { data: dx } = await sb.storage.from('conteudo').download(nx.name); const X = JSON.parse(await dx.text()); Object.assign(window.__DADOS.e, X.e || {}); Object.assign(window.__DADOS.info, X.info || {}); window.__dadosExtra = X.v || true; }
+    } catch (e) { console.warn('dados extras não carregados', e); }
     // outros arquivos do cofre (por exemplo, tecidos.json), carregados só quando a pessoa abre aquela parte
     window.__conteudo = async nome => { const { data, error } = await sb.storage.from('conteudo').download(nome); if (error) throw error; return JSON.parse(await data.text()); };
     // seção de lesões: o botão só aparece quando o arquivo dela já está no cofre
