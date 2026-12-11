@@ -20,3 +20,6 @@ do site não estão sob esta licença.
 
 modelo/tit.json: recorte da parte distal de "Iliotibial tract.r" do mesmo modelo Z-Anatomy (CC BY-SA 4.0).
 A cartilagem de crescimento e a apófise da ficha de Osgood-Schlatter são esquemas desenhados por código, não fazem parte do modelo.
+modelo/ombro.json: recorte do ombro direito do mesmo modelo Z-Anatomy (CC BY-SA 4.0): escápula, úmero, clavícula, ulna, rádio,
+esterno e costelas 1 a 6; lábio glenoidal, cápsula e ligamentos glenoumerais; manguito rotador, deltoide e bíceps. Posições quantizadas em 16 bits.
+O ligamento coracoacromial e a bolsa subacromial das fichas do ombro são esquemas desenhados por código, não fazem parte do modelo.

@@ -153,7 +153,9 @@ try {
   if (!u) location.replace('/entrar/?volta=' + encodeURIComponent(location.pathname + location.search));
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
-    const { data, error } = await sb.storage.from('conteudo').download('lesoes.js');
+    /* cópia de teste: se existir no cofre um lesoes-teste.js (ficha nova em revisão), usa esse; senão, o mesmo arquivo dos assinantes */
+    let { data, error } = await sb.storage.from('conteudo').download('lesoes-teste.js');
+    if (error || !data) ({ data, error } = await sb.storage.from('conteudo').download('lesoes.js'));
     if (error) throw error;
     const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/javascript' }));
     await import(url); URL.revokeObjectURL(url);
