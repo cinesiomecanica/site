@@ -461,6 +461,8 @@ const EIXO = new THREE.Box3().setFromObject(CAMADAS.ossos).getCenter(new THREE.V
 $('cTxt').textContent = 'Carregando os músculos…';
 await cargaMusc;
 $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 450); sombraDados(); formasDados();
+// 11/12: num computador com placa Intel (Chrome), os ossos constavam como visíveis e eram enviados para desenho, mas não apareciam (erro do WebGL no desenho); refazer o material deles depois da carga resolve
+{ const refazer = () => { for (const m of Object.values(MESH)) if (m.userData.camada !== 'musculos' && m.material) m.material.needsUpdate = true; sujar(30); }; setTimeout(refazer, 1500); setTimeout(refazer, 6000); }
 setTimeout(() => { $('dica').style.opacity = 0; }, 6000);
 // camadas extras ficam para quando forem ligadas
 // peças que o atlas ainda não tinha (ligamentos e bolsas trazidos do Z-Anatomy original): arquivo à parte, carregado junto com os ligamentos, só se o cofre tiver os nomes delas
