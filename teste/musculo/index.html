@@ -84,9 +84,10 @@ import { sb, usuario, temAcesso, carregarDados } from '/conta/conta.js';
 const $ = id => document.getElementById(id);
 const TESTE = location.pathname.startsWith('/teste'), ATLAS = TESTE ? '/teste/' : '/app/';   // a mesma página serve à cópia de teste e aos assinantes
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const TRILHA = { nome: 'Ombro', itens: ['Supraspinatus muscle', 'Infraspinatus muscle', 'Teres minor muscle', 'Subscapularis muscle', 'Latissimus dorsi muscle'] };
+/* trilhas por região, na ordem de estudo: todos os 231 músculos do atlas, cada um numa trilha só (nomes das peças do modelo) */
+const TRILHAS = [{"id":"ombro","nome":"Ombro e escápula","itens":["Supraspinatus muscle","Infraspinatus muscle","Teres minor muscle","Subscapularis muscle","Latissimus dorsi muscle","Clavicular part of deltoid muscle","Acromial part of deltoid muscle","Scapular spinal part of deltoid muscle","Teres major muscle","Clavicular head of pectoralis major muscle","Sternocostal head of pectoralis major muscle","(Abdominal part of pectoralis major muscle)","Pectoralis minor muscle","Serratus anterior muscle","Descending part of trapezius muscle","Transverse part of trapezius muscle","Ascending part of trapezius muscle","Rhomboid major muscle","Rhomboid minor muscle","Levator scapulae","Subclavius muscle","Coracobrachialis muscle"]},{"id":"braco","nome":"Braço e cotovelo","itens":["Long head of biceps brachii","Short head of biceps brachii","Brachialis muscle","Brachioradialis muscle","Long head of triceps brachii","Lateral head of triceps brachii","Medial head of triceps brachii","Anconeus muscle","Superficial head of pronator teres","Deep head of pronator teres","Pronator quadratus","Supinator"]},{"id":"antebraco","nome":"Antebraço e mão","itens":["Flexor carpi radialis","Palmaris longus muscle","Humeral head of flexor carpi ulnaris","Ulnar head of flexor carpi ulnaris","Humero-ulnar head of flexor digitorum superficialis","Radial head of flexor digitorum superficialis","Flexor digitorum profundus","Flexor pollicis longus","Extensor carpi radialis longus","Extensor carpi radialis brevis","Humeral head of extensor carpi ulnaris","Ulnar head of extensor carpi ulnaris","Extensor digitorum","Extensor digiti minimi","Extensor indicis","Abductor pollicis longus","Extensor pollicis brevis","Extensor pollicis longus","Abductor pollicis brevis","Superficial head of flexor pollicis brevis","Deep head of flexor pollicis brevis","Opponens pollicis muscle","Oblique head of adductor pollicis","Transverse head of adductor pollicis","Abductor digiti minimi of hand","Flexor digiti minimi of hand","Opponens digiti minimi muscle of hand","Lumbrical muscles of hand","Dorsal interossei muscles of hand","Palmar interossei muscles"]},{"id":"quadril","nome":"Quadril","itens":["Gluteus maximus muscle","Gluteus medius muscle","Gluteus minimus muscle","Psoas major","Iliacus muscle","Piriformis muscle","Superior gemellus muscle","Inferior gemellus muscle","Obturator internus","Obturator externus","Quadratus femoris muscle","Pectineus muscle","Adductor longus","Adductor brevis","Adductor magnus","(Adductor minimus)","Gracilis muscle"]},{"id":"coxa","nome":"Coxa e joelho","itens":["Rectus femoris muscle","Vastus lateralis muscle","Vastus medialis muscle","Vastus intermedius muscle","Sartorius muscle","Long head of biceps femoris","Short head of biceps femoris","Semitendinosus muscle","Semimembranosus muscle","Popliteus muscle"]},{"id":"perna","nome":"Perna e pé","itens":["Medial head of gastrocnemius","Lateral head of gastrocnemius","Soleus muscle","Plantaris muscle","Tibialis anterior muscle","Tibialis posterior muscle","Fibularis longus muscle","Fibularis brevis muscle","Fibularis tertius muscle","Extensor digitorum longus","Extensor hallucis longus","Flexor digitorum longus","Flexor hallucis longus","Extensor digitorum brevis","Extensor hallucis brevis","Abductor hallucis","Flexor digitorum brevis","Abductor digiti minimi of foot","Quadratus plantae muscle","Lumbrical muscles of foot","Medial head of flexor hallucis brevis","Lateral head of flexor hallucis brevis","Oblique head of adductor hallucis","Transverse head of adductor hallucis","Flexor digiti minimi of foot","(Opponens digiti minimi muscle of foot)","Dorsal interossei muscles of foot","Plantar interossei muscles"]},{"id":"tronco","nome":"Abdome, tórax e respiração","itens":["Rectus abdominis muscle","External abdominal oblique muscle","Internal abdominal oblique muscle","Transversus abdominis muscle","Pyramidalis muscle","Quadratus lumborum muscle","Diaphragm","External intercostal muscles","Internal intercostal muscles","Innermost intercostal muscles","Transversus thoracis muscle","Serratus posterior superior muscle","Serratus posterior inferior muscle","Levatores longi costarum","Levatores breves costarum","Pubococcygeus muscle","Pubo-analis muscle","Iliococcygeus muscle","Coccygeus muscle","External anal sphincter"]},{"id":"coluna","nome":"Coluna","itens":["Iliocostalis lumborum muscle","Iliocostalis thoracis muscle","Iliocostalis colli muscle","Longissimus thoracis muscle","Longissimus colli muscle","Longissimus capitis muscle","Spinalis thoracis muscle","Spinalis colli muscle","Spinalis capitis muscle","Multifidus lumborum muscle","Multifidus thoracis muscle","Multifidus colli muscle","Rotatores","Semispinalis thoracis muscle","Semispinalis colli muscle","Interspinales lumborum muscles","Interspinales thoracis muscles","Interspinales colli muscles","Dorsal parts of lateral intertransversarii lumborum muscles","Ventral parts of lateral intertransversarii lumborum muscles","Splenius capitis muscle","Splenius colli muscle","Rectus posterior major capitis muscle","Rectus posterior minor capitis muscle","Obliquus superior capitis muscle","Obliquus inferior capitis muscle"]},{"id":"pescoco","nome":"Pescoço","itens":["Sternocleidomastoid muscle","Scalenus anterior muscle","Scalenus medius muscle","Scalenus posterior muscle","Longus colli muscle","Longus capitis muscle","Rectus anterior capitis muscle","Rectus lateralis capitis muscle","Platysma","Sternohyoid muscle","Sternothyroid muscle","Thyrohyoid muscle","Omohyoid muscle","Anterior belly of digastric muscle","Posterior belly of digastric muscle","Stylohyoid muscle","Mylohyoid muscle","Geniohyoid muscle"]},{"id":"face","nome":"Face e mastigação","itens":["Temporalis muscle","Superficial part of masseter","Deep part of masseter","Medial pterygoid muscle","Superior head of lateral pterygoid muscle","Inferior head of lateral pterygoid muscle","Frontalis muscle","Occipitalis muscle","Temporoparietalis muscle","Orbital part of orbicularis oculi","Palpebral part of orbicularis oculi","Corrugator supercilii","Procerus muscle","Nasalis muscle","Depressor septi nasi","Levator nasolabialis","Levator labii superioris","Zygomaticus major muscle","Zygomaticus minor muscle","Levator anguli oris","Risorius muscle","Orbicularis oris muscle","Depressor anguli oris","Depressor labii inferioris","Mentalis muscle","Bucinator","Levator palpebrae superioris","Superior rectus muscle","Inferior rectus muscle","Medial rectus muscle","Lateral rectus muscle","Superior oblique muscle","Inferior oblique muscle"]},{"id":"garganta","nome":"Língua, faringe e laringe","itens":["Genioglossus muscle","Hyoglossus muscle","Superior pharyngeal constrictor","Middle pharyngeal constrictor","Inferior pharyngeal constrictor","Palatopharyngeus muscle","Stylopharyngeus muscle","Straight part of cricothyroid muscle","Oblique part of cricothyroid muscle","Posterior crico-arytenoid muscle","Lateral crico-arytenoid muscle","Transverse arytenoid muscle","Ary-epiglottic part of oblique arytenoid muscle","External part of thyro-arytenoid muscle","Thyro-epiglottic part of thyro-arytenoid muscle"]}];
 const INTERVALOS = [1, 3, 7, 16, 35];   // revisão automática: dias até a próxima, crescendo a cada acerto
-let E, INFO, cm = null, win = null, itens = [];
+let E, INFO, cm = null, win = null, itens = [], TR = [];   // itens: todos os músculos válidos; TR: trilhas só com os válidos
 
 /* ---------- progresso (só neste aparelho) ---------- */
 const CH = 'cm-musculo-dia-prot';
@@ -112,7 +113,11 @@ const sequencia = () => { let n = 0, d = hoje(); if (!ST.dias.includes(d)) d--; 
 const nome = b => { const k = Object.keys(E).find(n => E[n].b === b && E[n].c === 'musculos'); return k ? E[k].n : b; };
 const quando = d => { const k = d - hoje(); return k <= 0 ? 'hoje' : k === 1 ? 'amanhã' : 'em ' + k + ' dias'; };
 
-function proximoNovo() { return itens.find(b => !ST.vistos[b]) || null; }
+const trilhaDe = b => TR.find(t => t.itens.includes(b));
+function trilhaAtual() { return TR.find(t => t.id === ST.trilha) || TR[0]; }
+function proximoNovo() {   // o primeiro não visto da trilha escolhida; terminada a trilha, segue para a próxima que tiver músculo novo
+  const t = trilhaAtual(); if (!t) return null; const k = TR.indexOf(t);
+  for (const u of [...TR.slice(k), ...TR.slice(0, k)]) { const b = u.itens.find(x => !ST.vistos[x]); if (b) return b; } return null; }
 function novoLiberado() { return ST.ultNovo == null || hoje() - ST.ultNovo >= ST.cfg.novo; }
 function candidatoRevisao() {   // um músculo já visto, nunca no mesmo dia em que foi conhecido
   const h = hoje(), c = itens.filter(b => ST.vistos[b] && ST.vistos[b].dia < h);
@@ -147,7 +152,7 @@ const NOMES_REV = { auto: 'Automática', dias: 'A cada tantos dias', novos: 'A c
 function inicio() {
   corpo.onclick = null;
   $('bInicio').hidden = true; $('selo').innerHTML = '';
-  const nv = proximoNovo(), nvOk = nv && novoLiberado(), rv = candidatoRevisao(), vistos = itens.filter(b => ST.vistos[b]).length, h = hoje();
+  const tAt = trilhaAtual(), nv = proximoNovo(), nvOk = nv && novoLiberado(), rv = candidatoRevisao(), vistos = itens.filter(b => ST.vistos[b]).length, h = hoje();
   const proxRev = itens.filter(b => ST.vistos[b]).map(b => ST.vistos[b].prox).sort((a, b) => a - b)[0];
   const porque = !nv ? 'Você já conheceu todos os músculos desta trilha.' : nvOk ? '5 toques, cerca de 2 minutos' : 'Próximo músculo novo ' + quando(ST.ultNovo + ST.cfg.novo);
   const porqueR = rv ? '4 perguntas de múltipla escolha' : !vistos ? 'Aparece depois que você conhecer o primeiro músculo' : ST.cfg.rev === 'auto' ? 'Próxima revisão ' + quando(Math.max(proxRev, h + 1)) : ST.cfg.rev === 'dias' ? 'Próxima revisão ' + quando(Math.max((ST.ultRev || h) + ST.cfg.n, h + 1)) : 'Faltam ' + Math.max(1, ST.cfg.n - ST.novosDesdeRev) + ' músculo(s) novo(s) para a próxima revisão';
@@ -155,8 +160,10 @@ function inicio() {
     <div class="num"><div><b>${sequencia()}</b><span>dias seguidos</span></div><div><b>${vistos}/${itens.length}</b><span>conhecidos</span></div><div><b>${itens.filter(b => ST.vistos[b] && ST.vistos[b].caixa >= 2).length}</b><span>firmes</span></div></div>
     <button class="tarefa n" id="tN" ${nvOk ? '' : 'disabled'}><span class="ic">＋</span><span><b>Conhecer${nv ? ': ' + esc(nome(nv)) : ''}</b><small>${porque}</small></span><span class="vai">›</span></button>
     <button class="tarefa r" id="tR" ${rv ? '' : 'disabled'}><span class="ic">↻</span><span><b>Lembrar${rv ? ' um músculo já visto' : ''}</b><small>${porqueR}</small></span><span class="vai">›</span></button>
-    <h3>Trilha: ${esc(TRILHA.nome)}</h3>
-    <div class="trilha" id="trilha">${itens.map(b => { const v = ST.vistos[b]; return v ? `<button data-b="${esc(b)}" class="${v.caixa >= 2 ? 'v' : 'd'}">${esc(nome(b))} ›</button>` : `<span>${esc(nome(b))}</span>`; }).join('')}</div>
+    <h3>Trilhas</h3>
+    <div class="seg" id="sT">${TR.map(t => { const n = t.itens.filter(b => ST.vistos[b]).length; return `<button data-t="${t.id}" class="${t === tAt ? 'on' : ''}">${esc(t.nome)} <small style="opacity:.75">${n}/${t.itens.length}</small></button>`; }).join('')}</div>
+    <p class="mut" style="margin:-2px 0 8px">${nv && trilhaDe(nv) !== tAt ? 'Você terminou esta trilha: o próximo músculo novo vem de ' + esc(trilhaDe(nv).nome) + '.' : 'O próximo músculo novo vem da trilha escolhida.'}</p>
+    <div class="trilha" id="trilha">${tAt.itens.map(b => { const v = ST.vistos[b]; return v ? `<button data-b="${esc(b)}" class="${v.caixa >= 2 ? 'v' : 'd'}">${esc(nome(b))} ›</button>` : `<span>${esc(nome(b))}</span>`; }).join('')}</div>
     <p class="mut" style="margin-top:8px">${vistos ? 'Toque num músculo que você já conheceu para rever, com as respostas escondidas até você pedir. ' : ''}Laranja: conhecido. Verde: lembrado em duas revisões seguidas.</p>
     <h3>Seu ritmo</h3>
     <div class="cartao"><b>Músculo novo</b><div class="seg" id="sN" style="margin-top:8px">${[[1, 'Todo dia'], [2, 'A cada 2 dias'], [3, 'A cada 3 dias'], [7, '1 por semana']].map(([v, t]) => `<button data-v="${v}" class="${ST.cfg.novo === v ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -166,6 +173,7 @@ function inicio() {
     <div class="cartao" id="cLemb"></div>
     ${TESTE ? `<h3>Para testar</h3><p class="mut">Hoje na cópia de teste: dia ${ST.pulo ? '+' + ST.pulo : 'real'}. <button class="link" id="bPula">Avançar um dia</button> · <button class="link" id="bZera">Recomeçar do zero</button></p>` : ''}`);
   marcaNuvem(); cartaoLembretes();
+  $('sT').onclick = e => { const b = e.target.closest('button[data-t]'); if (b) { ST.trilha = b.dataset.t; salvar(); inicio(); } };
   $('trilha').onclick = e => { const b = e.target.closest('button[data-b]'); if (b) rever(b.dataset.b); };
   $('tN').onclick = () => conhecer(nv, 0); $('tR').onclick = () => lembrar(rv);
   $('sN').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.novo = +b.dataset.v; salvar(); inicio(); } };
@@ -173,7 +181,7 @@ function inicio() {
   if ($('sQ')) $('sQ').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.n = +b.dataset.v; salvar(); inicio(); } };
   if ($('bPula')) $('bPula').onclick = () => { ST.pulo = (ST.pulo || 0) + 1; salvar(); inicio(); };
   if ($('bZera')) $('bZera').onclick = () => { ST = { vistos: {}, cfg: ST.cfg, pulo: 0, ultNovo: null, ultRev: null, novosDesdeRev: 0, dias: [], rev: ST.rev || 0 }; salvar(); inicio(); };
-  if (nv && nvOk) cena(nv, 'm'); else if (rv) cena(rv, 'm'); else if (itens[0]) cena(itens[vistos ? vistos - 1 : 0], 'm');
+  if (nv && nvOk) cena(nv, 'm'); else if (rv) cena(rv, 'm'); else if (tAt) cena(tAt.itens[0], 'm');
 }
 
 /* ---------- lembretes (avisos no aparelho) ---------- */
@@ -213,7 +221,7 @@ function cartaoLembretes() {
 /* Rever um músculo já conhecido: as respostas ficam escondidas até a pessoa tocar em "Mostrar" (não mexe no calendário das revisões) */
 function rever(b) {
   $('bInicio').hidden = false; const I = INFO[b], ab = new Set();
-  const acoes = (I.acoes || []).map(a => `${esc(a.movimento)} <span class="mut">(${esc(a.articulacao)})</span>`).join('<br>');
+  const acoes = (I.acoes || []).map(a => `${esc(a.movimento)} <span class="mut">· ${esc(a.articulacao)}</span>`).join('<br>');
   const campos = [['o', 'Origem', esc(I.origem), 'o'], ['i', 'Inserção (onde o tendão se prende)', esc(I.insercao), 'i'], ['a', 'Ações', acoes, ''], ['n', 'Inervação', esc(I.inervacao || '—'), ''], ['p', 'Na prática', esc(I.notas || ''), '']].filter(c => c[2]);
   const desenha = () => { cena(b, (ab.has('o') ? 'o' : '') + (ab.has('i') ? 'i' : '') || 'm');
     tela(`<span class="etq r">Rever</span><h2>${esc(nome(b))}</h2><p class="mut">Tente lembrar antes de tocar em Mostrar. Rever aqui não muda as datas das suas revisões.</p>` +
@@ -249,16 +257,21 @@ function conhecer(b, i) {
 /* perguntas: as alternativas erradas vêm de outros músculos do atlas */
 function pergunta(b, tipo) {
   const I = INFO[b], outros = Object.keys(INFO).filter(k => k !== b && INFO[k].tipo === 'músculo' && INFO[k].origem);
-  const perto = itens.filter(k => k !== b), sorteia = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  const perto = ((trilhaDe(b) || {}).itens || []).filter(k => k !== b), sorteia = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
   const fonte = [...sorteia(perto), ...sorteia(outros)];   // primeiro os vizinhos da trilha (mais difíceis), depois o resto
   let certa, pega, texto;
   if (tipo === 'origem') { certa = I.origem; pega = k => INFO[k].origem; texto = 'Onde é a origem?'; }
   else if (tipo === 'insercao') { certa = I.insercao; pega = k => INFO[k].insercao; texto = 'Onde é a inserção?'; }
   else if (tipo === 'inervacao') { certa = I.inervacao; pega = k => INFO[k].inervacao; texto = 'Qual nervo o inerva?'; }
-  else { const mine = new Set((I.acoes || []).map(a => a.articulacao + '|' + a.movimento)), a = (I.acoes || [])[0]; certa = a.movimento + ' (' + a.articulacao + ')';
-    pega = k => { const x = (INFO[k].acoes || []).find(y => !mine.has(y.articulacao + '|' + y.movimento)); return x ? x.movimento + ' (' + x.articulacao + ')' : null; }; texto = 'Qual destas é uma ação dele?';
-    const meus = new Set((I.acoes || []).map(y => y.movimento + ' (' + y.articulacao + ')')); const p0 = pega; pega = k => { const v = p0(k); return v && !meus.has(v) ? v : null; }; }
-  const erradas = []; for (const k of fonte) { const v = pega(k); if (v && v !== certa && !erradas.includes(v)) erradas.push(v); if (erradas.length === 3) break; }
+  else { const mine = new Set((I.acoes || []).map(a => a.articulacao + '|' + a.movimento)), a = (I.acoes || [])[0]; certa = a.movimento + ' · ' + a.articulacao;
+    /* alternativa errada só se for de fato outra ação: mesma palavra de movimento na mesma articulação conta como a mesma ação (ex.: "Elevação" e "Elevação (fechar a boca)" da mandíbula) */
+    const chave = y => (y.articulacao + '|' + y.movimento).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s*\(.*?\)/g, '').replace(/^([^|]*)\|(\S+).*$/, '$1|$2').replace(/[^a-z|]/g, '');
+    const minhas = new Set((I.acoes || []).map(chave));
+    pega = k => { const x = (INFO[k].acoes || []).find(y => !mine.has(y.articulacao + '|' + y.movimento) && !minhas.has(chave(y)) && !/auxilia|estabiliz/i.test(y.movimento)); return x ? x.movimento + ' · ' + x.articulacao : null; }; texto = 'Qual destas é uma ação dele?';
+    const meus = new Set((I.acoes || []).map(y => y.movimento + ' · ' + y.articulacao)); const p0 = pega; pega = k => { const v = p0(k); return v && !meus.has(v) ? v : null; }; }
+  const tok = x => new Set(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3));
+  const parecido = (x, y) => { const A = tok(x), B = tok(y); if (!A.size || !B.size) return x === y; let c = 0; A.forEach(w => { if (B.has(w)) c++; }); return c === A.size || c === B.size || c / (A.size + B.size - c) >= 0.6; };   // mesmo lugar dito de outro jeito (ex.: "Túber isquiático" e "Túber isquiático, junto com…") não pode ser alternativa errada
+  const erradas = []; for (const k of fonte) { const v = pega(k); if (v && v !== certa && !parecido(v, certa) && !erradas.some(e => parecido(e, v))) erradas.push(v); if (erradas.length === 3) break; }
   const ops = sorteia([certa, ...erradas]); return pergunta.atual = { b, tipo, texto, ops, certa, feito: false, acertou: false };
 }
 const htmlPergunta = q => `<p><b>${esc(q.texto)}</b></p><div id="ops">${q.ops.map((o, k) => `<button class="op" data-k="${k}">${esc(o)}</button>`).join('')}</div><div id="ver"></div>`;
@@ -289,7 +302,9 @@ try {
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
     UID = u.id || null; const D = await carregarDados(); E = D.e; INFO = D.info; await buscarNaConta();
-    itens = TRILHA.itens.filter(b => INFO[b] && INFO[b].origem && INFO[b].insercao && (INFO[b].acoes || []).length && Object.keys(E).some(n => E[n].b === b && E[n].c === 'musculos'));
+    const temMalha = new Set(Object.keys(E).filter(n => E[n].c === 'musculos').map(n => E[n].b));
+    const valido = b => INFO[b] && INFO[b].origem && INFO[b].insercao && (INFO[b].acoes || []).length && temMalha.has(b);
+    TR = TRILHAS.map(t => ({ ...t, itens: t.itens.filter(valido) })).filter(t => t.itens.length); itens = TR.flatMap(t => t.itens);
     $('app').hidden = false; $('espera').remove(); ajustarQuadro(); addEventListener('resize', ajustarQuadro);
     $('bInicio').onclick = inicio; inicio(); prepararLembretes();
     fr.src = ATLAS + '?versao=computador&aula=1'; document.querySelector('.cab a').href = ATLAS; if (!TESTE) { const p = document.querySelector('.prot'); if (p) p.remove(); }
