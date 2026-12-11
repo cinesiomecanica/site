@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="icon" href="icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Músculo do dia">
 <title>Músculo do dia (protótipo) · Cinesiomecânica</title>
 <style>
 :root{--bg:#0b1020;--card:#121a33;--card2:#182244;--line:#263157;--tx:#e9edf8;--mut:#9aa6c7;--teal:#2fd3c6;--or:#ff8a3d;--red:#ff5d5d;--blue:#5aa2ff;--ok:#35d07f}
@@ -88,7 +94,14 @@ try { const s = JSON.parse(localStorage.getItem(CH) || 'null'); if (s && s.visto
 let UID = null, envio = null, nuvem = 'local';   // nuvem: 'local' (só no aparelho) · 'ok' (guardado na conta) · 'erro'
 const marcaNuvem = () => { const el = document.getElementById('nuvem'); if (el) el.textContent = nuvem === 'ok' ? 'Progresso guardado na sua conta.' : nuvem === 'erro' ? 'Não consegui guardar na conta agora; fica neste aparelho e tento de novo no próximo passo.' : 'Progresso guardado neste aparelho.'; };
 async function enviar() { if (!UID || !sb.from) return; try { const { error } = await sb.from('musculo_dia').upsert({ usuario: UID, estado: ST, atualizado: new Date().toISOString() }); nuvem = error ? 'erro' : 'ok'; if (error) console.warn('progresso', error.message); } catch (e) { nuvem = 'erro'; } marcaNuvem(); }
-const salvar = () => { ST.rev = (ST.rev || 0) + 1; try { localStorage.setItem(CH, JSON.stringify(ST)); } catch (e) { } clearTimeout(envio); envio = setTimeout(enviar, 600); };
+function calcLemb() {   // em que dia (real) haverá músculo novo e revisão: é o que o servidor consulta para mandar o lembrete
+  const p = ST.pulo || 0, h = hoje(), vs = itens.filter(b => ST.vistos[b]); let novo = null, rev = null;
+  if (itens.length && proximoNovo()) novo = ST.ultNovo == null ? 0 : ST.ultNovo + ST.cfg.novo - p;
+  if (vs.length) { if (ST.cfg.rev === 'auto') rev = Math.min(...vs.map(b => Math.max(ST.vistos[b].prox, ST.vistos[b].dia + 1))) - p;
+    else if (ST.cfg.rev === 'dias') rev = Math.max((ST.ultRev == null ? h : ST.ultRev + ST.cfg.n), Math.min(...vs.map(b => ST.vistos[b].dia)) + 1) - p; }
+  return { novo, rev };
+}
+const salvar = () => { ST.rev = (ST.rev || 0) + 1; try { ST.lemb = calcLemb(); ST.onde = location.origin + location.pathname; } catch (e) { } try { localStorage.setItem(CH, JSON.stringify(ST)); } catch (e) { } clearTimeout(envio); envio = setTimeout(enviar, 600); };
 async function buscarNaConta() {   // ao abrir: vale o registro mais adiantado (conta ou aparelho)
   if (!UID || !sb.from) return; try { const { data, error } = await sb.from('musculo_dia').select('estado').eq('usuario', UID).maybeSingle(); if (error) { nuvem = 'erro'; return; }
     const r = data && data.estado; if (r && r.vistos && (r.rev || 0) >= (ST.rev || 0)) { ST = Object.assign(ST, r); try { localStorage.setItem(CH, JSON.stringify(ST)); } catch (e) { } nuvem = 'ok'; } else if (ST.rev) await enviar(); else nuvem = 'ok'; } catch (e) { nuvem = 'erro'; } }
@@ -148,10 +161,10 @@ function inicio() {
       <b>Revisão</b><div class="seg" id="sR" style="margin-top:8px">${Object.entries(NOMES_REV).map(([v, t]) => `<button data-v="${v}" class="${ST.cfg.rev === v ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${ST.cfg.rev === 'auto' ? '<p class="mut" style="margin:0">Cada músculo volta depois de 1, 3, 7, 16 e 35 dias. Se você errar, ele volta no dia seguinte.</p>' : `<div class="seg" id="sQ">${[1, 2, 3, 5, 7].map(v => `<button data-v="${v}" class="${ST.cfg.n === v ? 'on' : ''}">${v}</button>`).join('')}</div><p class="mut" style="margin:0">${ST.cfg.rev === 'dias' ? 'Uma revisão a cada ' + ST.cfg.n + ' dia(s).' : 'Uma revisão a cada ' + ST.cfg.n + ' músculo(s) novo(s).'}</p>`}</div>
     <div class="cartao"><b>Seu progresso</b><p class="mut" id="nuvem" style="margin:6px 0 0"></p></div>
-    <div class="cartao"><b>Lembretes no celular</b><p class="mut" style="margin:6px 0 0">Entram na próxima etapa.</p></div>
+    <div class="cartao" id="cLemb"></div>
     <h3>Para testar</h3>
     <p class="mut">Hoje no protótipo: dia ${ST.pulo ? '+' + ST.pulo : 'real'}. <button class="link" id="bPula">Avançar um dia</button> · <button class="link" id="bZera">Recomeçar do zero</button></p>`);
-  marcaNuvem();
+  marcaNuvem(); cartaoLembretes();
   $('tN').onclick = () => conhecer(nv, 0); $('tR').onclick = () => lembrar(rv);
   $('sN').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.novo = +b.dataset.v; salvar(); inicio(); } };
   $('sR').onclick = e => { const b = e.target.closest('button'); if (b) { ST.cfg.rev = b.dataset.v; salvar(); inicio(); } };
@@ -159,6 +172,40 @@ function inicio() {
   $('bPula').onclick = () => { ST.pulo = (ST.pulo || 0) + 1; salvar(); inicio(); };
   $('bZera').onclick = () => { ST = { vistos: {}, cfg: ST.cfg, pulo: 0, ultNovo: null, ultRev: null, novosDesdeRev: 0, dias: [], rev: ST.rev || 0 }; salvar(); inicio(); };
   if (nv && nvOk) cena(nv, 'm'); else if (rv) cena(rv, 'm'); else if (itens[0]) cena(itens[vistos ? vistos - 1 : 0], 'm');
+}
+
+/* ---------- lembretes (avisos no aparelho) ---------- */
+const LEMB = { reg: null, sub: null, hora: 8, msg: '' };
+try { const h = +localStorage.getItem(CH + '-hora'); if (h >= 0 && h <= 23 && localStorage.getItem(CH + '-hora') != null) LEMB.hora = h; } catch (e) { }
+const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const noIphone = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const chamar = async corpo => { const { data, error } = await sb.functions.invoke('lembrete', { body: corpo }); if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) { } throw new Error(m); } return data; };
+const b64 = t => { const p = '='.repeat((4 - t.length % 4) % 4), r = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function prepararLembretes() { if (!podeAvisar()) return; try { LEMB.reg = await navigator.serviceWorker.register('sw.js'); LEMB.sub = await LEMB.reg.pushManager.getSubscription(); } catch (e) { console.warn('lembretes', e); } cartaoLembretes(); }
+async function ligarLembretes() {
+  try { LEMB.msg = 'Ligando…'; cartaoLembretes();
+    if (!LEMB.reg) LEMB.reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    if ((await Notification.requestPermission()) !== 'granted') { LEMB.msg = 'O aparelho não deu permissão para avisos. Libere as notificações deste site nas configurações e tente de novo.'; return cartaoLembretes(); }
+    if (!LEMB.sub) { const { chave } = await chamar({ acao: 'chave' }); LEMB.sub = await LEMB.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(chave) }); }
+    await chamar({ acao: 'assinar', sub: LEMB.sub.toJSON(), hora: LEMB.hora, fuso: new Date().getTimezoneOffset() });
+    try { localStorage.setItem(CH + '-hora', LEMB.hora); } catch (e) { } salvar(); LEMB.msg = 'Lembretes ligados.';
+  } catch (e) { LEMB.msg = 'Não foi possível ligar agora: ' + e.message; }
+  cartaoLembretes();
+}
+async function desligarLembretes() { try { const ep = LEMB.sub && LEMB.sub.endpoint; if (LEMB.sub) await LEMB.sub.unsubscribe(); LEMB.sub = null; if (ep) await chamar({ acao: 'cancelar', endpoint: ep }); LEMB.msg = 'Lembretes desligados neste aparelho.'; } catch (e) { LEMB.msg = 'Não foi possível desligar agora: ' + e.message; } cartaoLembretes(); }
+async function testarLembrete() { try { LEMB.msg = 'Enviando…'; cartaoLembretes(); const r = await chamar({ acao: 'teste', endpoint: LEMB.sub.endpoint, onde: location.origin + location.pathname }); LEMB.msg = r.resultado === 'ok' ? 'Teste enviado. O aviso deve aparecer em instantes.' : r.resultado === 'sumiu' ? 'Este aparelho perdeu a inscrição. Ligue os lembretes de novo.' : 'O envio falhou. Tente de novo em instantes.'; if (r.resultado === 'sumiu') LEMB.sub = null; } catch (e) { LEMB.msg = 'Não foi possível enviar: ' + e.message; } cartaoLembretes(); }
+function cartaoLembretes() {
+  const el = document.getElementById('cLemb'); if (!el) return; const horas = Array.from({ length: 18 }, (_, k) => k + 5);
+  const sel = `<select id="lHora" style="background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit">${horas.map(h => `<option value="${h}" ${h === LEMB.hora ? 'selected' : ''}>${String(h).padStart(2, '0')}h</option>`).join('')}</select>`;
+  let h = '<b>Lembretes</b>';
+  if (!podeAvisar()) h += noIphone() && !instalado() ? '<p class="mut" style="margin:6px 0 0">No iPhone, os avisos só funcionam com o Músculo do dia na Tela de Início: toque em <b>Compartilhar</b>, depois em <b>Adicionar à Tela de Início</b>, abra por aquele ícone e volte aqui.</p>' : '<p class="mut" style="margin:6px 0 0">Este navegador não recebe avisos. No celular, use o Chrome (Android) ou adicione à Tela de Início (iPhone).</p>';
+  else if (LEMB.sub) h += `<p class="mut" style="margin:6px 0 8px">Ligados neste aparelho. Você recebe um aviso por dia, quando houver músculo novo ou revisão esperando, perto das ${sel}</p><div class="seg" style="margin:0"><button id="lTeste">Enviar um teste</button><button id="lOff">Desligar</button></div>`;
+  else h += `<p class="mut" style="margin:6px 0 8px">Um aviso por dia, só quando houver músculo novo ou revisão esperando. Horário: ${sel}</p><div class="seg" style="margin:0"><button id="lOn" class="on">Ligar lembretes</button></div>`;
+  if (LEMB.msg) h += `<p class="mut" style="margin:8px 0 0">${esc(LEMB.msg)}</p>`;
+  el.innerHTML = h;
+  const s = document.getElementById('lHora'); if (s) s.onchange = () => { LEMB.hora = +s.value; if (LEMB.sub) ligarLembretes(); };
+  const on = document.getElementById('lOn'); if (on) on.onclick = ligarLembretes; const off = document.getElementById('lOff'); if (off) off.onclick = desligarLembretes; const t = document.getElementById('lTeste'); if (t) t.onclick = testarLembrete;
 }
 
 /* Etapa 1: conhecer, em cinco toques */
@@ -228,7 +275,7 @@ try {
     UID = u.id || null; const D = await carregarDados(); E = D.e; INFO = D.info; await buscarNaConta();
     itens = TRILHA.itens.filter(b => INFO[b] && INFO[b].origem && INFO[b].insercao && (INFO[b].acoes || []).length && Object.keys(E).some(n => E[n].b === b && E[n].c === 'musculos'));
     $('app').hidden = false; $('espera').remove(); ajustarQuadro(); addEventListener('resize', ajustarQuadro);
-    $('bInicio').onclick = inicio; inicio();
+    $('bInicio').onclick = inicio; inicio(); prepararLembretes();
     fr.src = '/teste/?versao=computador&aula=1';
     win = await esperarAtlas(); cm = win.__cm;
     const st = win.document.createElement('style'); st.textContent = 'header.top,#camadas,#ferr,#movbar,#dica,#painel,#tabbar,.cred,#versao,#sug,#toast,#carga,#zoomBox,#aulaBar,#laser{display:none!important}'; win.document.head.appendChild(st);
