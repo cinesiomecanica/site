@@ -30,6 +30,7 @@ function pegarServidor() {
   return servidor;
 }
 
+let ultimoErro = '';
 type Insc = { endpoint: string; usuario: string; p256dh: string; auth: string; hora: number; fuso: number; ultimo_dia: number | null };
 // devolve 'ok', 'sumiu' (a inscrição não existe mais: apagada) ou 'erro'
 async function avisar(i: Insc, aviso: { titulo: string; corpo: string; url: string }) {
@@ -40,7 +41,7 @@ async function avisar(i: Insc, aviso: { titulo: string; corpo: string; url: stri
     return 'ok';
   } catch (e) {
     if (e instanceof webpush.PushMessageError && e.isGone()) { await db.from('push_inscricoes').delete().eq('endpoint', i.endpoint); return 'sumiu'; }
-    console.error('aviso', String(e)); return 'erro';
+    ultimoErro = String(e); console.error('aviso', ultimoErro); return 'erro';
   }
 }
 
@@ -53,24 +54,29 @@ async function temAcesso(usuario: string) {
 }
 
 // roda de hora em hora: avisa quem pediu aquela hora (no fuso da pessoa), ainda não foi avisado no dia e tem tarefa esperando
+async function registrar(i: Insc, motivo: string, detalhe = '') {
+  try { await db.from('push_registro').insert({ usuario: i.usuario, endpoint_fim: i.endpoint.slice(-16), motivo, detalhe: detalhe.slice(0, 300) }); } catch (_) { /* registro é só diagnóstico */ }
+}
 async function disparar() {
   const { data: lista } = await db.from('push_inscricoes').select('*');
-  const agora = Date.now(); let enviados = 0, vistos = 0; const cache = new Map<string, { titulo: string; corpo: string; url: string } | null>();
+  const agora = Date.now(); let enviados = 0, vistos = 0; const motivos = new Map<string, string>(); const cache = new Map<string, { titulo: string; corpo: string; url: string } | null>();
   for (const i of (lista ?? []) as Insc[]) {
     const local = agora - i.fuso * 60000, dia = Math.floor(local / 86400000), hora = new Date(local).getUTCHours();
     if (hora !== i.hora || i.ultimo_dia === dia) continue; vistos++;
     if (!cache.has(i.usuario)) {
-      let aviso = null;
-      if (await temAcesso(i.usuario)) {
+      let aviso = null, motivo = 'sem acesso';
+      if (await temAcesso(i.usuario)) { motivo = 'sem tarefa esperando';
         const { data } = await db.from('musculo_dia').select('estado').eq('usuario', i.usuario).maybeSingle();
         const l = data?.estado?.lemb ?? { novo: 0, rev: null };   // quem ainda não começou: há um músculo novo esperando
         const novo = l.novo != null && l.novo <= dia, rev = l.rev != null && l.rev <= dia;
+        if (!data) motivo = 'sem progresso na conta'; else if (!data.estado?.lemb) motivo = 'progresso sem datas de lembrete';
         if (novo || rev) aviso = { titulo: 'Músculo do dia', corpo: novo && rev ? 'Um músculo novo e uma revisão esperam por você.' : novo ? 'Seu músculo novo de hoje está pronto.' : 'Hora de lembrar um músculo que você já viu.', url: data?.estado?.onde || SITE + '/teste/musculo/' };
       }
-      cache.set(i.usuario, aviso);
+      cache.set(i.usuario, aviso); if (!aviso) motivos.set(i.usuario, motivo);
     }
     const aviso = cache.get(i.usuario);
-    if (aviso && (await avisar(i, aviso)) === 'ok') enviados++;
+    if (aviso) { const r = await avisar(i, aviso); if (r === 'ok') enviados++; await registrar(i, r === 'ok' ? 'enviado' : r === 'sumiu' ? 'inscrição expirada (apagada)' : 'erro no envio', ultimoErro); }
+    else await registrar(i, motivos.get(i.usuario) || 'sem tarefa esperando');
     await db.from('push_inscricoes').update({ ultimo_dia: dia }).eq('endpoint', i.endpoint);
   }
   return { vistos, enviados };
@@ -99,6 +105,12 @@ Deno.serve(async (req) => {
       if ((count ?? 0) >= 8) await db.from('push_inscricoes').delete().eq('usuario', u.id);   // no máximo 8 aparelhos por conta
       const { error } = await db.from('push_inscricoes').upsert({ endpoint: sub.endpoint, usuario: u.id, p256dh: sub.keys.p256dh, auth: sub.keys.auth, hora, fuso }, { onConflict: 'endpoint' });
       return error ? resp({ erro: error.message }, 500) : resp({ ok: true });
+    }
+    if (b.acao === 'status') {
+      const { data: insc } = await db.from('push_inscricoes').select('hora,fuso,ultimo_dia,criado').eq('usuario', u.id).eq('endpoint', String(b.endpoint ?? '')).maybeSingle();
+      const { data: reg } = await db.from('push_registro').select('quando,motivo,detalhe').eq('usuario', u.id).order('quando', { ascending: false }).limit(5);
+      const { data: est } = await db.from('musculo_dia').select('estado').eq('usuario', u.id).maybeSingle();
+      return resp({ inscrito: !!insc, insc, registro: reg ?? [], lemb: est?.estado?.lemb ?? null });
     }
     if (b.acao === 'cancelar') { await db.from('push_inscricoes').delete().eq('usuario', u.id).eq('endpoint', String(b.endpoint ?? '')); return resp({ ok: true }); }
     if (b.acao === 'teste') {

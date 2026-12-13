@@ -90,3 +90,11 @@ insert into public.push_segredos (id, valor) values ('cron', to_jsonb(replace(ge
 create extension if not exists pg_cron with schema pg_catalog;
 create extension if not exists pg_net with schema extensions;
 select cron.schedule('musculo-do-dia-lembretes', '5 * * * *', $cron$ select net.http_post(url := 'https://aerupdmyhpqyjddfhzlu.supabase.co/functions/v1/lembrete', headers := jsonb_build_object('Content-Type','application/json','x-cron',(select valor #>> '{}' from public.push_segredos where id = 'cron')), body := '{"acao":"disparar"}'::jsonb) $cron$);
+
+-- Diagnóstico dos lembretes (13/12/2026): cada tentativa diária fica registrada (enviado, sem tarefa, sem acesso, erro); só o servidor grava, a pessoa vê as suas pela função.
+create table if not exists public.push_registro (id bigserial primary key, quando timestamptz not null default now(), usuario uuid not null references auth.users(id) on delete cascade, endpoint_fim text, motivo text not null, detalhe text);
+alter table public.push_registro enable row level security;
+revoke all on public.push_registro from anon, authenticated;
+-- a chamada de hora em hora espera até 30 s pela função (o padrão do pg_net é 5 s, curto para a primeira chamada do dia)
+select cron.unschedule('musculo-do-dia-lembretes');
+select cron.schedule('musculo-do-dia-lembretes', '5 * * * *', $cron$ select net.http_post(url := 'https://aerupdmyhpqyjddfhzlu.supabase.co/functions/v1/lembrete', headers := jsonb_build_object('Content-Type','application/json','x-cron',(select valor #>> '{}' from public.push_segredos where id = 'cron')), body := '{"acao":"disparar"}'::jsonb, timeout_milliseconds := 30000) $cron$);
