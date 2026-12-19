@@ -153,8 +153,8 @@ try {
   else if (!(await temAcesso())) location.replace('/entrar/?sem=1');
   else {
     /* o painel do Supabase não substitui arquivo de mesmo nome; cada publicação sobe com nome novo (lesoes-v2.js...) e o anterior fica de reserva */
-    let { data, error } = await sb.storage.from('conteudo').download('lesoes-v3.js');
-    if (error || !data) ({ data, error } = await sb.storage.from('conteudo').download('lesoes-v2.js'));
+    let { data, error } = await sb.storage.from('conteudo').download('lesoes-v4.js');
+    if (error || !data) ({ data, error } = await sb.storage.from('conteudo').download('lesoes-v3.js'));
     if (error) throw error;
     const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/javascript' }));
     await import(url); URL.revokeObjectURL(url);
