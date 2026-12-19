@@ -24,3 +24,8 @@ modelo/ombro.json: recorte do ombro direito do mesmo modelo Z-Anatomy (CC BY-SA 
 esterno e costelas 1 a 6; lábio glenoidal, cápsula e ligamentos glenoumerais; manguito rotador, deltoide e bíceps. Posições quantizadas em 16 bits.
 O ligamento coracoacromial, os ligamentos acromioclavicular, conoide e trapezoide, o disco acromioclavicular e as bolsas subacromial e
 subdeltóidea vêm do arquivo original do Z-Anatomy (Startup.blend), com a subdivisão e a espessura definidas nele.
+modelo/quadril.json: recorte do quadril direito do mesmo modelo Z-Anatomy (CC BY-SA 4.0): ossos do quadril, sacro, cóccix, L5, fêmur,
+tíbia, fíbula e patela; lábio do acetábulo, cápsula e ligamentos do quadril; glúteos, piriforme, iliopsoas, reto femoral, adutor longo,
+isquiotibiais e trato iliotibial. Posições quantizadas em 16 bits. As bolsas trocantéricas e o tensor da fáscia lata vêm do arquivo
+original do Z-Anatomy (Startup.blend), com a subdivisão definida nele.
+A came, o pincer, a cartilagem e os osteófitos das fichas do quadril são esquemas desenhados por código, não fazem parte do modelo.
