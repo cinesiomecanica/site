@@ -1,0 +1,113 @@
+/* Cinesiomecânica · visual Vidro e Marfim (teste). Tudo depende de html[data-visual]: sem ele, nada aqui se aplica. */
+@font-face{font-family:Geist;src:url(/teste/visual/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+html[data-visual]{--f-d:Geist,system-ui,sans-serif;--f-b:Geist,system-ui,sans-serif;--mola:cubic-bezier(.16,1,.3,1)}
+html[data-visual=vidro]{--bg:#040a16;--bg2:rgb(150 205 255/.075);--card:#0a1a33;--line:rgb(160 210 255/.17);--ink:#eef6ff;--ink2:#c3d8ee;--ink3:#9db8d4;--ac:#8fe3ff;--ax:#8fe3ff;--sel:#8fe3ff;--pop:#102a4d;--mus:#2f7fc4;--osso:#d6ecff;--ori:#ff8a7a;--ins:#6fb2ff;--nac:#03182c;
+  --vid:linear-gradient(160deg,rgb(150 205 255/.17),rgb(60 120 200/.09) 45%,rgb(8 22 48/.42));--vid-s:rgb(9 24 48/.74);--brilho:inset 0 1px 0 rgb(220 240 255/.34),inset 0 0 0 1px rgb(160 210 255/.13);--sombra:0 24px 60px rgb(0 4 16/.5)}
+html[data-visual=marfim]{color-scheme:light;--bg:#ebe6df;--bg2:rgb(110 80 55/.075);--card:#fbf8f4;--line:rgb(90 65 45/.17);--ink:#1d1714;--ink2:#473c36;--ink3:#6a5d55;--ac:#a3281f;--ax:#a3281f;--sel:#a3281f;--pop:#fffdfa;--mus:#c9ab98;--osso:#cfc4b0;--ori:#b8322a;--ins:#1f62a8;--nac:#fffaf4;
+  --vid:linear-gradient(160deg,rgb(255 255 255/.86),rgb(252 249 245/.66));--vid-s:rgb(252 249 245/.9);--brilho:inset 0 1px 0 #fff,inset 0 0 0 1px rgb(90 65 45/.09);--sombra:0 22px 50px rgb(70 45 25/.15)}
+html[data-visual],html[data-visual] body{background:var(--bg)}
+html[data-visual] body,html[data-visual] button,html[data-visual] input,html[data-visual] output{font-family:var(--f-b)!important}
+html[data-visual] body{transition:opacity .26s}html[data-visual].v-sai body,html.v-sai body{opacity:0}
+
+/* fundo: luz atrás do corpo, sem papel quadriculado */
+html[data-visual=vidro] body::before{background:radial-gradient(46vmax 52vmax at 42% 44%,#1c5296 0%,#0e2f62 34%,#071a3a 62%,transparent 100%),radial-gradient(40vmax 30vmax at 88% 104%,#123c74,transparent 70%),#040a16}
+html[data-visual=marfim] body::before{background:radial-gradient(56vmax 60vmax at 42% 40%,#fdfcfa 0%,#f3efe9 46%,transparent 100%),radial-gradient(60vmax 24vmax at 42% 104%,#cfc3b6,transparent 72%),#e6dfd7}
+
+/* barra do topo */
+html[data-visual] .top{background:linear-gradient(var(--bg),color-mix(in srgb,var(--bg) 84%,transparent) 62%,transparent);padding-bottom:18px}
+html[data-visual] .marca{font-weight:300;letter-spacing:-.045em;font-size:20px}html[data-visual] .marca i{font-weight:600;color:var(--ink)}
+html[data-visual] .busca input,html[data-visual] .vbtn,html[data-visual] #bAula{background:var(--vid);border-color:transparent;box-shadow:var(--brilho);border-radius:99px;color:var(--ink)}
+html[data-visual] .busca input::placeholder{color:var(--ink3);opacity:1}
+html[data-visual] .vbtn:hover,html[data-visual] #bAula:hover{border-color:var(--sel);color:var(--ink)}
+html[data-visual] .reg .chip{color:var(--ink2);letter-spacing:-.01em;border-radius:99px;transition:background .3s,color .3s}
+html[data-visual] .reg .chip:hover{background:var(--bg2)}
+html[data-visual] .reg .chip.on{background:var(--vid);box-shadow:var(--brilho);color:var(--ink);font-weight:600}html[data-visual] .reg .chip.on::after{display:none}
+
+@media(min-width:900px) and (max-width:1500px){html[data-visual] .reg .chip{padding:8px 11px}html[data-visual]:not(.aula) #bAula span{display:none}html[data-visual]:not(.aula) #bAula{padding:0;width:38px;height:38px;justify-content:center}}
+
+/* camadas e ferramentas: placas de vidro */
+html[data-visual] .chips .chip,html[data-visual] .movbar .chip:not(.on){background:var(--vid);border-color:transparent;box-shadow:var(--brilho);color:var(--ink2)}
+html[data-visual] .chips .chip{padding:8px 14px 8px 11px;font-size:13px}
+html[data-visual] .chips .chip.on{color:var(--ink)}html[data-visual] .chips .chip:not(.on){color:var(--ink3)}
+html[data-visual] .chip i{box-shadow:none;transition:opacity .3s,transform .4s var(--mola)}html[data-visual] .chip:not(.on) i{opacity:.4;transform:scale(.72)}
+html[data-visual] .ferr:not(.movbar){background:var(--vid-s);border:0;box-shadow:var(--brilho),var(--sombra);border-radius:99px;padding:5px}
+html[data-visual] .ferr .chip{color:var(--ink2);border-radius:99px}html[data-visual] .ferr:not(.movbar) .chip:hover{background:var(--bg2);color:var(--ink)}
+html[data-visual] .ferr .chip.on,html[data-visual] .movbar .chip.on,html[data-visual] #aulaBar button.on,html[data-visual].aula #bAula,html[data-visual] .lsreg button.on{background:var(--sel);border-color:var(--sel);color:var(--nac)}
+html[data-visual] #zoomBox button{background:var(--vid);border-color:transparent;box-shadow:var(--brilho);border-radius:50%;font-weight:400;font-size:21px}
+html[data-visual] .cred{color:var(--ink3)}@media(min-width:900px){html[data-visual]:not(.cel) .cred{bottom:calc(12px + env(safe-area-inset-bottom));max-width:300px;font-size:11px}}
+html[data-visual] .dica,html[data-visual] .toast{background:var(--vid-s);border-color:transparent;box-shadow:var(--brilho),var(--sombra);color:var(--ink)}
+html[data-visual] #aulaBar{background:var(--vid-s);border-color:transparent;box-shadow:var(--brilho),var(--sombra);border-radius:22px}
+html[data-visual] #aulaBar button:hover:not(.on){background:var(--bg2)}
+html[data-visual] .sug{background:var(--pop);border-color:var(--line);border-radius:22px;box-shadow:var(--sombra)}html[data-visual] .sug button:hover,html[data-visual] .sug button:focus{background:var(--bg2)}
+
+/* painel */
+html[data-visual] .painel{background:var(--vid-s);border-color:transparent;box-shadow:var(--brilho),var(--sombra)}
+html[data-visual] .p-h{border-color:var(--line);padding:20px 22px 14px}
+html[data-visual] .p-h h2,html[data-visual] .v-box h2{font-family:var(--f-d);font-weight:500;font-size:26px;line-height:1.08;letter-spacing:-.045em;text-wrap:balance}
+html[data-visual] .p-h .sub{font-size:13px;margin-top:6px}
+html[data-visual] .p-b{padding:14px 22px 26px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+html[data-visual] .p-b h3{font-family:var(--f-d);font-size:16px;font-weight:600;letter-spacing:-.025em;text-transform:none;color:var(--ink);margin:22px 0 8px}
+html[data-visual] .p-b h3::before{display:none}
+html[data-visual] .p-b p,html[data-visual] .p-b ul{color:var(--ink2)}
+html[data-visual] .tag{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500;padding:3px 10px;background:color-mix(in srgb,var(--sel) 13%,transparent);color:var(--sel)}
+html[data-visual] .ac th{text-transform:none;letter-spacing:0;font-size:12px}
+html[data-visual] .tecard small,html[data-visual] #pB .simcard b span{text-transform:none;letter-spacing:0;font-size:12px}
+html[data-visual] .kp div,html[data-visual] .pq div,html[data-visual] .pctl,html[data-visual] .lv details,html[data-visual] .mfase,html[data-visual] .smcmp,html[data-visual] .man>div,html[data-visual] .pleg{background:var(--bg2);border-color:transparent;border-radius:18px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ink) 7%,transparent)}
+html[data-visual] .kp b,html[data-visual] .pq b,html[data-visual] .mv-ang b,html[data-visual] .ag4 b{font-weight:400;letter-spacing:-.05em}html[data-visual] .pq b{color:var(--ink)}
+html[data-visual] .mv-ang b{font-size:52px;font-weight:300;color:var(--ink)}
+html[data-visual] .zona{border-left:0;border-radius:16px;padding:11px 14px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sel) 30%,transparent)}
+html[data-visual] .aviso{border-left:0;padding-left:0}
+html[data-visual] .lv-it{border-left:0;padding-left:15px}html[data-visual] .lv-it.on{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc) 50%,transparent)}
+html[data-visual] .acoes button,html[data-visual] .seg button,html[data-visual] .mfases button{background:var(--bg2);border-color:transparent}
+html[data-visual] .acoes button:hover,html[data-visual] .seg button:hover{border-color:var(--sel)}
+html[data-visual] .acoes button.pri,html[data-visual].cel .p-b .topicos button.on{background:var(--sel);border-color:var(--sel);color:var(--nac)}
+html[data-visual] .seg button.on,html[data-visual] .mfases button.on{background:color-mix(in srgb,var(--sel) 16%,transparent);border-color:var(--sel);color:var(--sel)}
+html[data-visual].cel .p-b .topicos button{background:var(--bg2);border-color:transparent}
+html[data-visual] #pB .simcard{border-color:transparent;border-radius:20px;background:linear-gradient(120deg,color-mix(in srgb,var(--sel) 24%,transparent),var(--bg2));box-shadow:var(--brilho)}html[data-visual] #pB .simcard b span{color:var(--nac)}
+html[data-visual] .smnova{border-color:color-mix(in srgb,var(--sel) 50%,transparent);background:var(--bg2)}
+html[data-visual] .abas{border-radius:99px}html[data-visual] .abas button{border-radius:99px}html[data-visual] .abas button.on{background:var(--pop);box-shadow:var(--brilho)}
+html[data-visual] .tfig,html[data-visual] .smfig canvas{background:color-mix(in srgb,var(--bg) 60%,var(--card));border-color:transparent;border-radius:18px;box-shadow:inset 0 0 0 1px var(--line)}
+html[data-visual] .lsn,html[data-visual] .lso,html[data-visual] #lsQ,html[data-visual] .lsback{background:var(--bg2);border-color:transparent;border-radius:16px}
+html[data-visual] .pl.sagital{background:color-mix(in srgb,var(--p1) 16%,transparent);color:var(--p1)}html[data-visual] .pl.frontal{background:color-mix(in srgb,var(--p2) 16%,transparent);color:var(--p2)}html[data-visual] .pl.transverso{background:color-mix(in srgb,var(--p3) 16%,transparent);color:var(--p3)}
+html[data-visual=vidro]{--p1:#8fe3ff;--p2:#ffa877;--p3:#c4a9ff}html[data-visual=marfim]{--p1:#1c6b78;--p2:#ad4a12;--p3:#6a45b0}
+html[data-visual=marfim] .oi .n{color:#806200}
+html[data-visual] input[type=range],html[data-visual] .mv input[type=range],html[data-visual] .pctl input[type=range]{accent-color:var(--sel)}
+html[data-visual] #pB input[type=range]{--t:var(--sel);-webkit-appearance:none;appearance:none;height:28px;background:none;margin-block:2px}
+html[data-visual] #pB .lv-it input[type=range]{--t:var(--pc)}
+html[data-visual] #pB input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--t) var(--v,0%),color-mix(in srgb,var(--ink) 20%,transparent) 0)}
+html[data-visual] #pB input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:color-mix(in srgb,var(--ink) 20%,transparent)}html[data-visual] #pB input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--t)}
+html[data-visual] #pB input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.08),0 2px 8px rgb(0 0 0/.35)}
+html[data-visual] #pB input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgb(0 0 0/.35)}
+html[data-visual].cel #pB input[type=range]{height:40px}html[data-visual].cel #pB input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}
+html[data-visual] #rot span{background:var(--vid-s);border:0;box-shadow:var(--brilho);border-radius:99px;padding:3px 10px;font-weight:500}
+html[data-visual] .versao{background:color-mix(in srgb,var(--bg) 82%,transparent)}html[data-visual] .v-box{background:var(--pop);border-color:transparent;border-radius:30px;box-shadow:var(--brilho),var(--sombra)}
+html[data-visual] .v-marca{font-weight:300}html[data-visual] .v-marca span{color:var(--ink);font-weight:600}
+html[data-visual] .v-op em{text-transform:none;letter-spacing:0;font-size:12px;color:var(--nac)}
+html[data-visual] .carga b{font-weight:300;font-size:34px;letter-spacing:-.05em}html[data-visual] .carga b span{color:var(--ink)!important;font-size:inherit;font-weight:600}
+html[data-visual] .barra{height:2px}
+
+/* computador: vidro com desfoque de verdade */
+@media(min-width:900px){
+  html[data-visual]:not(.cel) .painel{border-radius:28px;width:410px;-webkit-backdrop-filter:blur(26px) saturate(1.3);backdrop-filter:blur(26px) saturate(1.3);transition:transform .7s var(--mola)}
+  html[data-visual=vidro]:not(.cel) .painel{background:linear-gradient(165deg,rgb(38 78 132/.9),rgb(11 29 58/.88) 34%,rgb(6 17 38/.92))}
+  html[data-visual=marfim]:not(.cel) .painel{background:linear-gradient(165deg,rgb(255 255 255/.95),rgb(250 246 241/.88))}
+  html[data-visual]:not(.cel) .ferr:not(.movbar),html[data-visual]:not(.cel) .toast{-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+}
+/* celular: superfícies cheias, sem desfoque ao vivo, para girar solto */
+#zoomBox #bVisual{display:grid;place-items:center}
+html[data-visual=vidro].cel .painel{background:linear-gradient(#14335f,#0b2143 130px,#08182f)!important}
+html[data-visual].cel .painel{background:var(--pop);border-color:transparent;border-radius:28px 28px 0 0}
+html[data-visual].cel .marca{font-size:17px}html[data-visual].cel .marca svg{width:20px}
+html[data-visual].cel .tabbar{background:var(--pop);border-color:var(--line);backdrop-filter:none}
+html[data-visual].cel .tabbar button.on{color:var(--sel)}html[data-visual].cel .tabbar button.on svg{filter:none}
+html[data-visual].cel .chip,html[data-visual].cel #rot span{backdrop-filter:none}
+html[data-visual].cel .ferr:not(.movbar){border-radius:24px}html[data-visual].cel .ferr .chip{border-radius:18px}
+
+/* escolha do visual */
+#visualBox{position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;z-index:50;width:min(300px,calc(100vw - 24px));padding:18px;border-radius:24px;background:var(--pop);color:var(--ink);border:1px solid var(--line);box-shadow:0 24px 60px #0006;font-size:14px}#visualBox[hidden]{display:none}
+#visualBox>b{font-weight:600;font-size:16px}#visualBox p{font-size:13px;line-height:1.4;color:var(--ink2);margin-top:12px}
+#visualBox .vs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 10px}#visualBox .vs button{display:grid;gap:8px;justify-items:center;padding:12px 4px 10px;border-radius:18px;font-weight:500;font-size:13px;color:var(--ink2)}#visualBox .vs button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--sel);color:var(--ink)}
+#visualBox .vs i{width:44px;height:44px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+#visualBox i.atual{background:radial-gradient(circle at 38% 30%,#d8695f,#8a2b27 55%,#080c18)}#visualBox i.vidro{background:radial-gradient(circle at 34% 26%,#fff,#8fe3ff 16%,#2f7fc4 46%,#071a3a)}#visualBox i.marfim{background:radial-gradient(circle at 34% 26%,#fff,#efe6db 40%,#b9a593)}
+#visualBox .vm{width:100%;min-height:44px;border-radius:99px;border:1px solid var(--line);font-weight:500;font-size:14px}
+@media(prefers-reduced-motion:reduce){html[data-visual] *{transition:none!important}}
