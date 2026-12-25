@@ -110,4 +110,8 @@ html[data-visual].cel .ferr:not(.movbar){border-radius:24px}html[data-visual].ce
 #visualBox .vs i{width:44px;height:44px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
 #visualBox i.atual{background:radial-gradient(circle at 38% 30%,#d8695f,#8a2b27 55%,#080c18)}#visualBox i.vidro{background:radial-gradient(circle at 34% 26%,#fff,#8fe3ff 16%,#2f7fc4 46%,#071a3a)}#visualBox i.marfim{background:radial-gradient(circle at 34% 26%,#fff,#efe6db 40%,#b9a593)}
 #visualBox .vm{width:100%;min-height:44px;border-radius:99px;border:1px solid var(--line);font-weight:500;font-size:14px}
+#visualBox p span{display:grid;grid-template-columns:18px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--ink)}#visualBox p span i{width:18px;height:18px;border-radius:50%}#visualBox p span:last-of-type{margin-bottom:10px}#visualBox p em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}#visualBox p small{font-weight:400;font-size:13px;color:var(--ink2)}#visualBox p>b{display:block;margin-bottom:4px;color:var(--ink)}
+#visualBox.med>b,#visualBox.med .vs,#visualBox.med .vm{display:none}#visualBox.med p{margin:0;font-size:15px;color:var(--ink)}
+/* celular: a busca abre na largura toda ao tocar */
+html[data-visual].cel .busca input::placeholder{color:transparent}html[data-visual].cel .busca:focus-within{position:absolute;left:12px;right:12px;z-index:3}html[data-visual].cel .busca:focus-within input{background:var(--pop)}html[data-visual].cel .busca:focus-within input::placeholder{color:var(--ink3)}
 @media(prefers-reduced-motion:reduce){html[data-visual] *{transition:none!important}}

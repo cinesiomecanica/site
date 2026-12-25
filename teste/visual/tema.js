@@ -85,24 +85,62 @@
       var u = URL.createObjectURL(new Blob([veste(await r.text())], { type: 'text/javascript' }));
       await import(u); setTimeout(function () { URL.revokeObjectURL(u); }, 4e3);
     }
-    volta(); botao(); trilhos();
+    if (v !== 'atual') malhaLeve();
+    botao(); trilhos(); if (sessionStorage.getItem(MED)) segueMedida(); else volta();
   }
 
-  /* ---------- trocar de visual sem perder o lugar ---------- */
-  function troca(n) { if (n === v) return; try { localStorage.setItem(CH, n);
-      var c = window.__cm, r = document.querySelector('#regioes .chip.on'); if (c) sessionStorage.setItem('cm-visual-lugar', JSON.stringify({ r: r && r.dataset.r, p: c.cam.position.toArray(), a: c.ctl.target.toArray(), q: Date.now() })); } catch (e) {}
-    var w = new URL(location.href); w.searchParams.delete('visual'); H.classList.add('v-sai'); setTimeout(function () { location.replace(w); }, 260); }
-  function volta() { var s; try { s = JSON.parse(sessionStorage.getItem('cm-visual-lugar')); sessionStorage.removeItem('cm-visual-lugar'); } catch (e) {} var c = window.__cm; if (!s || !c || Date.now() - s.q > 6e4) return;
-    var f = document.getElementById('carga'), n = 0, id = setInterval(function () { var pronto = !f || !f.isConnected || getComputedStyle(f).opacity < .1 || f.style.display === 'none'; if (!pronto && n++ < 120) return; clearInterval(id);
-      var pag = { ombro: 1, cotovelo: 1, joelho: 1, movimento: 1, postura: 1, tecidos: 1 }; if (pag[s.r]) c.regiao(s.r);
-      setTimeout(function () { c.cam.position.fromArray(s.p); c.ctl.target.fromArray(s.a); c.ctl.update(); dispatchEvent(new Event('resize')); }, pag[s.r] ? 1300 : 60); }, 250); }
+  /* ---------- malha leve enquanto o modelo se mexe ----------
+     O modelo completo tem quase 2 milhões de triângulos: de longe, vários caem no mesmo ponto da tela. Enquanto gira, cada estrutura usa uma versão com menos triângulos
+     (escolhida pelo tamanho dela na tela); parado ou de perto, é sempre o modelo completo. As versões leves são calculadas aqui, a partir do modelo que estiver no ar. */
+  var LOD = { on: false, prontas: 0, total: 0, mapa: new WeakMap() };
+  function malhaLeve() { var c = window.__cm, T = c && c.THREE; if (!c || !window.Worker || q.get('lod') === '0') return; var w, fila = [], visto = new WeakSet(), esp = {}, n = 0, ocup = 0;
+    try { w = new Worker('/teste/visual/lod.js'); } catch (e) { return; }
+    w.onerror = function (e) { console.warn('malha leve indisponível', e.message); LOD.on = false; };
+    w.onmessage = function (e) { var o = esp[e.data.id]; delete esp[e.data.id]; ocup--; LOD.prontas++; if (e.data.erro) console.warn('malha leve', e.data.erro);
+      var C = o.idx.array.constructor, L = e.data.r.map(function (x) { return x && new T.BufferAttribute(new C(x), 1); }); if (L[0]) LOD.mapa.set(o.idx, { cheia: o.idx, media: L[0], leve: L[1] || L[0], casca: e.data.casca, tri: o.idx.count / 3, raio: o.raio, pos: o.pos }); passo(); };
+    function manda(m) { var g = m.geometry, p = g.attributes.position, k = p.count, pos = new Float32Array(k * 3), id = n++; for (var i = 0; i < k; i++) { pos[3 * i] = p.getX(i); pos[3 * i + 1] = p.getY(i); pos[3 * i + 2] = p.getZ(i); }
+      if (!g.boundingSphere) g.computeBoundingSphere(); m.updateWorldMatrix(true, false); var x = new Uint32Array(g.index.array); esp[id] = { idx: g.index, pos: p, raio: g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() }; ocup++;
+      w.postMessage({ id: id, idx: x, pos: pos, alvo: [[.38, .012], [.14, .04]] }, [x.buffer, pos.buffer]); }
+    function passo() { while (ocup < 16 && fila.length) manda(fila.shift()); }
+    function procura() { for (var k in c.MESH) { var m = c.MESH[k], g = m && m.geometry; if (!g || !g.index || visto.has(g.index) || g.index.count < 900) continue; visto.add(g.index); fila.push(m); LOD.total++; } passo(); }
+    procura(); setInterval(procura, 2500); LOD.on = true;
+    var r0 = c.renderer.render.bind(c.renderer), usadas = [], ativo = false;
+    // os dois lados do corpo usam a mesma lista de triângulos, com os vértices espelhados: no espelhado, a frente da face fica invertida
+    function sentido(p) { var n = p.count, i = [0, n >> 2, n >> 1, (3 * n) >> 2].map(function (k) { return new T.Vector3().fromBufferAttribute(p, k); }); return Math.sign(i[1].sub(i[0]).cross(i[2].sub(i[0])).dot(i[3].sub(i[0]))); }
+    function prepara(m, o) { var r = c.MESH[m.name] || m, g = r.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); m.userData.vC = g.boundingSphere.center.clone().applyMatrix4(r.matrixWorld); if (o.casca) casca(m, o.casca * sentido(m.geometry.attributes.position) * sentido(o.pos)); }
+    // músculo de malha fechada: enquanto se mexe, a parede de trás (escondida pela da frente) não é pintada. Vale metade do custo no Vidro. Parado, volta a pintar tudo
+    function casca(m, lado) { var antes = m.onBeforeRender, depois = m.onAfterRender, est = c.renderer.state; m.onBeforeRender = function (r, s, k, g, mt) { antes.apply(this, arguments); if (ativo && mt.side === 2) { mt.side = 0; mt.__v2 = 1; if (lado < 0) est.setCullFace(T.CullFaceFront); } };
+      m.onAfterRender = function (r, s, k, g, mt) { if (mt.__v2) { mt.__v2 = 0; mt.side = 2; est.setCullFace(T.CullFaceBack); } depois.apply(this, arguments); }; }
+    c.renderer.render = function (cena, camera) { if (!LOD.on || cena !== c.scene || !c.FIB || c.FIB.leve.value !== 1) return r0(cena, camera);
+      var h = c.renderer.domElement.height, f = h / (2 * Math.tan(camera.fov * Math.PI / 360)), i;
+      try { cena.traverseVisible(function (m) { var g = m.isMesh && m.geometry, o = g && g.index && LOD.mapa.get(g.index); if (!o) return; if (!m.userData.vC) prepara(m, o); var px = o.raio * f / Math.max(.15, m.userData.vC.distanceTo(camera.position) - o.raio), por = px * px * 1.6 / o.tri;   // pontos da tela por triângulo
+        if (por > 26) return; usadas.push(g, o.cheia); g.index = por > 7 ? o.media : o.leve; }); } catch (e) { console.warn('malha leve desligada', e); LOD.on = false; }
+      ativo = true; try { r0(cena, camera); } finally { for (i = 0; i < usadas.length; i += 2) usadas[i].index = usadas[i + 1]; usadas.length = 0; ativo = false; } }; }
+  /* ---------- trocar de visual sem perder o lugar: mesma aba e mesmo ângulo; a distância é a do enquadramento do app ---------- */
+  function troca(n) { if (n === v) return; try { localStorage.setItem(CH, n); guarda(); } catch (e) {} vai(); }
+  function guarda() { var c = window.__cm, r = document.querySelector('#regioes .chip.on'), p = document.getElementById('painel').classList.contains('on'); if (!c) return; var d = c.cam.position.clone().sub(c.ctl.target); sessionStorage.setItem('cm-visual-lugar', JSON.stringify({ r: p && r && r.dataset.r, az: Math.atan2(d.x, d.z), el: Math.asin(d.y / d.length()), q: Date.now() })); }
+  function vai() { var w = new URL(location.href); w.searchParams.delete('visual'); H.classList.add('v-sai'); setTimeout(function () { location.replace(w); }, 260); }
+  function aberto(fn) { var f = document.getElementById('carga'), n = 0, id = setInterval(function () { var pronto = window.__cm && (!f || !f.isConnected || getComputedStyle(f).opacity < .1 || f.style.display === 'none'); if (!pronto && n++ < 240) return; clearInterval(id); fn(window.__cm); }, 250); }
+  function volta() { var s; try { s = JSON.parse(sessionStorage.getItem('cm-visual-lugar')); sessionStorage.removeItem('cm-visual-lugar'); } catch (e) {} if (!s || Date.now() - s.q > 6e4) return;
+    aberto(function (c) { var pag = { ombro: 1, cotovelo: 1, joelho: 1, movimento: 1, postura: 1, tecidos: 1 }; if (pag[s.r]) c.regiao(s.r);
+      setTimeout(function () { var R = c.cam.position.distanceTo(c.ctl.target), k = Math.cos(s.el) * R; c.cam.position.set(c.ctl.target.x + Math.sin(s.az) * k, c.ctl.target.y + Math.sin(s.el) * R, c.ctl.target.z + Math.cos(s.az) * k); c.ctl.update(); dispatchEvent(new Event('resize')); }, pag[s.r] ? 1500 : 60); }); }
 
-  /* ---------- medir a fluidez no aparelho: gira o modelo por 5 s e conta os quadros ---------- */
-  function mede(saida) { var c = window.__cm, t0 = performance.now(), ant = t0, l = [], y = c.ctl.target.clone(), d = c.cam.position.clone().sub(y), r0 = Math.hypot(d.x, d.z), a0 = Math.atan2(d.x, d.z);
-    saida.textContent = 'Girando o modelo…';
-    requestAnimationFrame(function f(t) { l.push(t - ant); ant = t; var k = (t - t0) / 5000, a = a0 + Math.min(1, k) * Math.PI * 2; c.cam.position.set(y.x + Math.sin(a) * r0, y.y + d.y, y.z + Math.cos(a) * r0);
-      if (k < 1) return requestAnimationFrame(f); if (l.length < 12) { saida.textContent = 'O aparelho desenhou menos de 12 quadros em 5 segundos. Tente de novo com o modelo parado.'; window.__VISUAL.medida = { visual: v, quadros: l.length }; return; } l = l.slice(3).sort(function (a, b) { return a - b; }); var m = l.reduce(function (a, b) { return a + b; }, 0) / l.length, p = l[Math.floor(l.length * .95)];
-      saida.innerHTML = '<b>' + Math.round(1000 / m) + ' quadros por segundo</b> em média, ' + Math.round(1000 / p) + ' nos piores momentos. Visual ' + nomes[v] + '.'; window.__VISUAL.medida = { visual: v, media: 1000 / m, pior: 1000 / p }; }); }
+  /* ---------- medir a fluidez: abre os três visuais em sequência, sempre com o corpo inteiro na mesma distância, e compara ---------- */
+  var MED = 'cm-visual-medir';
+  function giro(fim) { var c = window.__cm, y = c.ctl.target.clone(), p0 = c.cam.position.clone(), al = [0, .93, 0], R = 3.3, l = [], livre = [], ant = performance.now(), t0 = 0;
+    // primeiro, o teto do navegador (no Modo Pouca Energia do iPhone são 30 por segundo)
+    requestAnimationFrame(function teto(t) { livre.push(t - ant); ant = t; if (livre.length < 34) return requestAnimationFrame(teto); livre = livre.slice(4).sort(function (a, b) { return a - b; }); t0 = t; requestAnimationFrame(f); });
+    function f(t) { l.push(t - ant); ant = t; var k = (t - t0) / 5000, a = Math.min(1, k) * Math.PI * 2; c.ctl.target.fromArray(al); c.cam.position.set(Math.sin(a) * R, al[1] + .25, Math.cos(a) * R);
+      if (k < 1) return requestAnimationFrame(f); c.ctl.target.copy(y); c.cam.position.copy(p0); c.ctl.update(); l = l.slice(3).sort(function (a, b) { return a - b; }); if (l.length < 12) return fim(null);
+      var m = l.reduce(function (a, b) { return a + b; }, 0) / l.length; fim({ media: Math.round(1000 / m), pior: Math.round(1000 / l[Math.floor(l.length * .95)]), teto: Math.round(1000 / livre[Math.floor(livre.length / 2)]) }); } }
+  function medeTodos() { try { sessionStorage.setItem(MED, JSON.stringify({ volta: v, r: {}, q: Date.now() })); guarda(); } catch (e) { return; } segueMedida(); }
+  function segueMedida() { var s; try { s = JSON.parse(sessionStorage.getItem(MED)); } catch (e) {} if (!s) return; if (Date.now() - s.q > 24e4) return sessionStorage.removeItem(MED); var ordem = ['atual', 'vidro', 'marfim'], falta = ordem.filter(function (k) { return !(k in s.r); }), box = document.getElementById('visualBox'), sai = box.querySelector('p');
+    var ab = function () { box.hidden = false; box.classList.add('med'); };
+    if (!falta.length) { if (v !== s.volta) { localStorage.setItem(CH, s.volta); return vai(); } sessionStorage.removeItem(MED); window.__VISUAL.medidas = s.r; box.hidden = false; var teto = Math.max.apply(0, ordem.map(function (k) { return s.r[k] ? s.r[k].teto : 0; }));
+      sai.innerHTML = '<b>Quadros por segundo</b>' + ordem.map(function (k) { var x = s.r[k]; return '<span><i class="' + k + '"></i>' + nomes[k] + '<em>' + (x ? x.media + ' <small>mínimo ' + x.pior + '</small>' : 'não mediu') + '</em></span>'; }).join('') + (teto ? 'Limite deste aparelho agora: ' + teto + '.' + (teto < 40 ? ' O Modo Pouca Energia do iPhone segura em 30.' : '') : ''); return; }
+    if (falta.indexOf(v) < 0) { localStorage.setItem(CH, falta[0]); return vai(); }
+    ab(); sai.textContent = 'Medindo ' + (ordem.length - falta.length + 1) + ' de 3: ' + nomes[v] + '. Não toque na tela.';
+    aberto(function () { var n = 0, id = setInterval(function () { if (n++ < 14 || (LOD.on && LOD.prontas < LOD.total && n < 60)) return; clearInterval(id); giro(function (x) { s.r[v] = x; s.q = Date.now(); sessionStorage.setItem(MED, JSON.stringify(s)); segueMedida(); }); }, 500); }); }
 
   // trilho dos controles: parte preenchida acompanha o valor, também quando é o app que muda o controle
   function trilhos() { if (v === 'atual') return; setInterval(function () { if (document.hidden || !document.getElementById('painel').classList.contains('on')) return;
@@ -112,14 +150,14 @@
     var b = document.createElement('button'); b.type = 'button'; b.id = 'bVisual'; b.className = 'vbtn'; b.title = 'Visual do app'; b.setAttribute('aria-label', 'Visual do app'); b.setAttribute('aria-expanded', 'false');
     b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>';
     var m = document.createElement('div'); m.id = 'visualBox'; m.hidden = true;
-    m.innerHTML = '<b>Visual do app</b><div class="vs">' + Object.keys(nomes).map(function (k) { return '<button type="button" data-n="' + k + '" aria-pressed="' + (k === v) + '"><i class="' + k + '"></i>' + nomes[k] + '</button>'; }).join('') + '</div><button type="button" class="vm">Medir a fluidez neste aparelho</button><p role="status">Área de teste. O app no ar continua igual.</p>';
+    m.innerHTML = '<b>Visual do app</b><div class="vs">' + Object.keys(nomes).map(function (k) { return '<button type="button" data-n="' + k + '" aria-pressed="' + (k === v) + '"><i class="' + k + '"></i>' + nomes[k] + '</button>'; }).join('') + '</div><button type="button" class="vm">Medir os três neste aparelho</button><p role="status">Área de teste. O app no ar continua igual.</p>';
     var fecha = function () { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };
     b.onclick = function () { m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); };
-    m.onclick = function (e) { var x = e.target.closest('button'); if (!x) return; if (x.dataset.n) return troca(x.dataset.n); mede(m.querySelector('p')); };
+    m.onclick = function (e) { var x = e.target.closest('button'); if (!x) return; if (x.dataset.n) return troca(x.dataset.n); medeTodos(); };
     addEventListener('pointerdown', function (e) { if (!m.hidden && !m.contains(e.target) && !b.contains(e.target) && e.target.id !== 'c') fecha(); }, true); addEventListener('keydown', function (e) { if (e.key === 'Escape') fecha(); });
     document.body.appendChild(m);
     // no celular o topo já está cheio: o botão fica junto do zoom, para a busca e a conta não perderem espaço
     var lugar = function () { var z = document.getElementById('zoomBox'); if (H.classList.contains('cel') && z) { b.className = ''; z.prepend(b); } else { b.className = 'vbtn'; document.getElementById('bVersao').before(b); } }; lugar(); addEventListener('versao', lugar);
   }
-  window.__VISUAL = { nome: v, app: app, cor: cor, troca: troca };
+  window.__VISUAL = { nome: v, LOD: LOD, app: app, cor: cor, troca: troca };
 })();
