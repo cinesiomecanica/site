@@ -1,13 +1,9 @@
-# Visual novo (teste)
+# Área de teste do visual
 
-Endereço: `/teste/visual/` (mesmo login do app). O botão de meio círculo troca entre Atual, Vidro e Marfim.
+Entrada: `/teste/visual/`. Nada daqui altera o app no ar.
 
-- **Nada do app foi copiado.** `tema.js` lê o `/app/app.js` que está no ar, troca cores, luz e acabamento e abre o resultado. Modelo, fibras, formas e funções vêm todos de `/app/`. O que mudar lá aparece aqui.
-- **Atual** abre o app oficial sem nenhuma troca. É a referência para comparar.
-- `tema.css` só vale com `html[data-visual]`.
-- `index.html` é a página do app com quatro acréscimos (base, `tema.js`, `tema.css` e a chamada do visual). Se `app/index.html` mudar, refazer esta.
-- Se um trecho do `app.js` mudar de texto, a troca correspondente é pulada e o console avisa quais ("trechos não encontrados"). Corrigir em `trocas()`.
-- A escolha automática de qualidade é guardada à parte (`cm-qual-visual`), para não mexer na do app no ar.
-- **Malha leve** (`lod.js`, meshoptimizer, licença MIT): enquanto o modelo gira, cada estrutura usa menos triângulos, conforme o tamanho na tela, e a parede de trás dos músculos fechados não é pintada. Parado ou de perto, o modelo é o completo. As versões leves são calculadas no aparelho a partir do modelo que estiver no ar. `?lod=0` desliga. Não vale para o visual Atual.
-- **Medir os três**: abre Atual, Vidro e Marfim em sequência, com o corpo na mesma distância, e compara os quadros por segundo.
-- Aulas, Lesões e Músculo do dia são páginas próprias e ainda estão no visual antigo.
+- `paginas/`: camada Vidro e Marfim para Aulas, Lesões e Músculo do dia. Usa a mesma escolha do app (`cm-visual-app`). Em Atual nada muda.
+- `aulas/`, `lesoes/`, `musculo/`: páginas geradas a partir das que estão em `/app/`, com a camada ligada. O conteúdo vem do cofre, como no app. O Músculo do dia usa o progresso real da conta; os lembretes ficam desligados aqui.
+- `atlas/`: o app com três ajustes em Vidro e Marfim: etiquetas do ângulo Q uma de cada lado, músculo isolado em cor cheia, marcas de origem e inserção mais fortes no Vidro. Em Atual, abre o app.
+
+`tema.js`, `tema.css`, `lod.js` e `geist.woff2` desta pasta são a versão antiga do teste; a que vale está em `/app/visual/`.
