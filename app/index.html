@@ -11,6 +11,7 @@
 if(v==='cel')document.documentElement.classList.add('cel');window.__versaoSalva=v;})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<script src="/app/visual/tema.js?v=1"></script>
 <style>
 :root{--bg:#0b1118;--bg2:#121b25;--card:#16212d;--line:#243344;--ink:#eef3f7;--ink2:#a9b6c3;--ink3:#939dba;--ac:#3fd8cb;--or:#ff6b1a;--mus:#a63a35;--osso:#e4dac6;--ori:#f0655a;--ins:#5c9dff}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -237,6 +238,7 @@ html.laser #laser{display:block}html.laser #c{cursor:none}
 @media(max-width:899px){#bAula span{display:none}#aulaBar{left:auto;right:10px;top:calc(110px + env(safe-area-inset-top))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="stylesheet" href="/app/visual/tema.css?v=1">
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
 <body>
@@ -358,8 +360,8 @@ try {
     b.onclick = () => {
       if (document.getElementById('contaBox')) return document.getElementById('contaBox').remove();
       const m = document.createElement('div'); m.id = 'contaBox';
-      m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;z-index:50;background:#222d52;border:1px solid #2e3a66;border-radius:16px;padding:14px 16px;box-shadow:0 14px 40px #000a;font-size:14px;min-width:220px;color:#f3f5fb';
-      m.innerHTML = '<div style="color:#939dba;font-size:12px">Conectado como</div><div style="font-weight:600;margin:2px 0 12px;word-break:break-all"></div><button type="button" style="width:100%;padding:10px;border-radius:12px;background:#f7b84b;color:#1a1203;font-weight:700">Sair da conta</button>';
+      m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;z-index:50;background:var(--pop);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 14px 40px #000a;font-size:14px;min-width:220px;color:var(--ink)';
+      m.innerHTML = '<div style="color:var(--ink3);font-size:12px">Conectado como</div><div style="font-weight:600;margin:2px 0 12px;word-break:break-all"></div><button type="button" style="width:100%;padding:10px;border-radius:12px;background:var(--ac);color:var(--nac,#1a1203);font-weight:700">Sair da conta</button>';
       m.children[1].textContent = u.email; m.querySelector('button').onclick = () => sair('/');
       document.body.appendChild(m);
       setTimeout(() => addEventListener('pointerdown', function f(e) { if (!m.contains(e.target) && e.target !== b) { m.remove(); removeEventListener('pointerdown', f, true); } }, true), 0);
@@ -385,7 +387,7 @@ try {
           const m = document.getElementById('contaBox'); if (!m) return;
           const x = document.createElement('div');
           x.style.cssText = 'margin:0 0 12px;padding:12px;border-radius:12px;background:#3fd8cb14;border:1px solid #3fd8cb55;max-width:260px';
-          x.innerHTML = '<div style="font-weight:700;color:#3fd8cb">Teste grátis</div><div style="color:#c0c8dc;margin:3px 0 10px;font-size:13px;line-height:1.45">Vai até <b style="color:#f3f5fb"></b>. Sem cobrança no fim: o acesso só para.</div><a href="/#planos" style="display:block;text-align:center;padding:9px;border-radius:10px;border:1px solid #f7b84b;color:#f7b84b;font-weight:700;text-decoration:none">Ver os planos</a>';
+          x.innerHTML = '<div style="font-weight:700;color:#3fd8cb">Teste grátis</div><div style="color:var(--ink2);margin:3px 0 10px;font-size:13px;line-height:1.45">Vai até <b style="color:var(--ink)"></b>. Sem cobrança no fim: o acesso só para.</div><a href="/#planos" style="display:block;text-align:center;padding:9px;border-radius:10px;border:1px solid var(--ac);color:var(--ac);font-weight:700;text-decoration:none">Ver os planos</a>';
           x.querySelector('b').textContent = quando; m.insertBefore(x, m.querySelector('button'));
         };
         return;
@@ -394,16 +396,16 @@ try {
       t.onclick = () => {
         const old = document.getElementById('testeBox'); if (old) return old.remove();
         const m = document.createElement('div'); m.id = 'testeBox';
-        m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;left:auto;z-index:50;max-width:300px;background:#222d52;border:1px solid #2e3a66;border-radius:16px;padding:16px;box-shadow:0 14px 40px #000a;font:14px/1.45 "Instrument Sans",system-ui,sans-serif;color:#f3f5fb';
-        m.innerHTML = '<div style="font-weight:700;font-size:15px">Seu teste grátis</div><div style="color:#c0c8dc;margin:4px 0 12px">Vai até <b style="color:#f3f5fb"></b>. Sem cobrança no fim: o acesso só para. Para continuar com tudo, escolha um plano com este mesmo e-mail.</div><a href="/#planos" style="display:block;text-align:center;padding:11px;border-radius:12px;background:#f7b84b;color:#1a1203;font-weight:700;text-decoration:none">Ver os planos</a>';
+        m.style.cssText = 'position:fixed;top:calc(60px + env(safe-area-inset-top));right:12px;left:auto;z-index:50;max-width:300px;background:var(--pop);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 14px 40px #000a;font:14px/1.45 "Instrument Sans",system-ui,sans-serif;color:var(--ink)';
+        m.innerHTML = '<div style="font-weight:700;font-size:15px">Seu teste grátis</div><div style="color:var(--ink2);margin:4px 0 12px">Vai até <b style="color:var(--ink)"></b>. Sem cobrança no fim: o acesso só para. Para continuar com tudo, escolha um plano com este mesmo e-mail.</div><a href="/#planos" style="display:block;text-align:center;padding:11px;border-radius:12px;background:var(--ac);color:var(--nac,#1a1203);font-weight:700;text-decoration:none">Ver os planos</a>';
         m.querySelector('b').textContent = quando; document.body.appendChild(m);
         setTimeout(() => addEventListener('pointerdown', function f(e) { if (!m.contains(e.target) && e.target !== t) { m.remove(); removeEventListener('pointerdown', f, true); } }, true), 0);
       };
       (v || b).before(t);
     }).catch(() => { });
-    await import('./app.js');
+    if (window.__VISUAL) await window.__VISUAL.app(); else await import('./app.js');
   }
-} catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;background:#080c18;color:#f3f5fb;font:16px system-ui;z-index:99;text-align:center;padding:24px">Não foi possível carregar o conteúdo.<br>Verifique sua conexão e tente de novo.<br><br><a href="/entrar/" style="color:#f7b84b">Entrar de novo</a></div>'); }
+} catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px system-ui;z-index:99;text-align:center;padding:24px">Não foi possível carregar o conteúdo.<br>Verifique sua conexão e tente de novo.<br><br><a href="/entrar/" style="color:var(--ac)">Entrar de novo</a></div>'); }
 </script>
 </body>
 </html>
