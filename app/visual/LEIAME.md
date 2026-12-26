@@ -7,4 +7,4 @@
 - Ao mudar `tema.js`, `tema.css` ou `lod.js`, aumente o `?v=` em `app/index.html` (e em `tema.js`, no caso do `lod.js`).
 
 ## Voltar à versão de antes
-A versão guardada é a marca `antes-do-visual-2026-12-26`. Para voltar: `git checkout antes-do-visual-2026-12-26 -- app/index.html` e publicar.
+A versão de 26/12/2026 está no histórico, no commit `f64bee0`. Para voltar: `git checkout f64bee0 -- app/index.html` e publicar.
