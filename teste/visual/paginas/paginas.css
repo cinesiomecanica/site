@@ -102,3 +102,4 @@ html[data-visual=vidro][data-pag=musculo]{--or:#ffb07a;--red:#ff8a7a;--blue:#7db
 [data-visual][data-pag=musculo] .pe{border-color:transparent}[data-visual][data-pag=musculo] .pe button{border-radius:99px;font-weight:600;background:var(--sel);color:var(--nac)}[data-visual][data-pag=musculo] .pe button.sec{background:var(--vid);box-shadow:var(--brilho);color:var(--vt)}
 [data-visual][data-pag=musculo] .op.certa{background:color-mix(in srgb,var(--certo) 18%,var(--v1));border-color:var(--certo)}[data-visual][data-pag=musculo] .op.errada{background:color-mix(in srgb,var(--errado) 18%,var(--v1));border-color:var(--errado)}[data-visual][data-pag=musculo] .veredito.n{color:var(--errado)}
 [data-visual][data-pag=musculo] .grande{font-weight:300;letter-spacing:-.05em}
+[data-visual][data-pag=musculo] .seg small{opacity:1!important}
