@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-pag="aulas">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#090d18">
 <title>Aulas · Cinesiomecânica</title>
+<script src="/app/visual/paginas.js?v=1"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app/aulas/base.css">
@@ -34,6 +35,7 @@ body.lista{background:radial-gradient(120% 70% at 50% 0,#131c3a 0,#090d18 70%) f
 .lista .aviso{font-size:13px;color:#7480a0;max-width:70ch}
 @media(max-width:560px){.lista li a{grid-template-columns:40px 1fr;padding:14px}.lista .ir{display:none}.lista .n{font-size:24px}.lista .sub{font-size:15.5px}}
 </style>
+<link rel="stylesheet" href="/app/visual/paginas.css?v=1">
 </head>
 <body>
 <div id="espera"><div><b>cinesio<i>mecânica</i></b><span id="esperaT">Abrindo as aulas…</span></div></div>
@@ -88,7 +90,7 @@ try {
       window.__AULAS = { dados, atlas: ATLAS };
       document.body.appendChild(document.getElementById('tAula').content.cloneNode(true));
       document.getElementById('atlas').src = ATLAS + '?versao=computador&aula=1';
-      roda(pac.aulas[id]); roda(pac.comum);
+      const vis = t => window.__PAG ? __PAG.texto(t, 'aula') : t; roda(vis(pac.aulas[id])); roda(vis(pac.comum));
       await carrega('/app/aulas/base.js?v=' + encodeURIComponent(pac.v));
       document.getElementById('espera').remove();
       /* links entre aulas escritos como "postural-04.html" passam a abrir aqui */
@@ -106,6 +108,7 @@ try {
           }).join('') + '</ol>').join('')
         + '<p class="aviso">Material educativo. Não substitui a avaliação de um profissional de saúde nem a orientação do seu conselho profissional. As fontes de cada passo estão no fim do passo.</p>';
       document.body.appendChild(m);
+      window.__PAG && __PAG.botao(m.querySelector('.cab'));
       document.title = 'Aulas de avaliação postural · Cinesiomecânica';
       document.getElementById('espera').remove();
     }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-pag="musculo">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Músculo do dia">
 <title>Músculo do dia · Cinesiomecânica</title>
+<script src="/app/visual/paginas.js?v=1"></script>
 <style>
 :root{--bg:#0b1020;--card:#121a33;--card2:#182244;--line:#263157;--tx:#e9edf8;--mut:#9aa6c7;--teal:#2fd3c6;--or:#ff8a3d;--red:#ff5d5d;--blue:#5aa2ff;--ok:#35d07f}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
@@ -62,6 +63,7 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td b{color
 .grande{font-size:44px;font-weight:800;line-height:1;margin:6px 0}
 @media (max-width:900px){.app{grid-template-columns:1fr;grid-template-rows:42vh minmax(0,1fr)}.palco{border-right:0;border-bottom:1px solid var(--line)}}
 </style>
+<link rel="stylesheet" href="/app/visual/paginas.css?v=1">
 </head>
 <body>
 <div id="espera"><div><b>cinesio<i>mecânica</i></b><span id="esperaT">Abrindo o Músculo do dia…</span></div></div>
@@ -307,7 +309,7 @@ try {
     TR = TRILHAS.map(t => ({ ...t, itens: t.itens.filter(valido) })).filter(t => t.itens.length); itens = TR.flatMap(t => t.itens);
     $('app').hidden = false; $('espera').remove(); ajustarQuadro(); addEventListener('resize', ajustarQuadro);
     $('bInicio').onclick = inicio; inicio(); prepararLembretes();
-    fr.src = ATLAS + '?versao=computador&aula=1'; document.querySelector('.cab a').href = ATLAS; if (!TESTE) { const p = document.querySelector('.prot'); if (p) p.remove(); }
+    window.__PAG && __PAG.botao(document.querySelector('.cab')); fr.src = ATLAS + '?versao=computador&aula=1'; document.querySelector('.cab a').href = ATLAS; if (!TESTE) { const p = document.querySelector('.prot'); if (p) p.remove(); }
     win = await esperarAtlas(); cm = win.__cm;
     const st = win.document.createElement('style'); st.textContent = 'header.top,#camadas,#ferr,#movbar,#dica,#painel,#tabbar,.cred,#versao,#sug,#toast,#carga,#zoomBox,#aulaBar,#laser{display:none!important}'; win.document.head.appendChild(st);
     $('carga').remove(); if (pend) cena(...pend);

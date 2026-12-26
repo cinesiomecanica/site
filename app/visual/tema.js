@@ -66,6 +66,8 @@
     if (!claro) L.push(
       ['vidro', "if (camada === 'musculos') m.side = THREE.DoubleSide;", "if (camada === 'musculos') { m.side = THREE.DoubleSide; m.transparent = true; m.opacity = 0.62; m.forceSinglePass = true; }"],
       ['vidro ao filtrar', "const tr = !!filtroInsercao && e.b === filtroInsercao; if (m.material.transparent !== tr) { m.material.transparent = tr; m.material.opacity = tr ? 0.33 : 1; m.material.depthWrite = !tr;", "const tr = !!filtroInsercao && e.b === filtroInsercao, op = tr ? 0.33 : 0.62; if (m.material.opacity !== op) { m.material.transparent = true; m.material.opacity = op; m.material.depthWrite = !tr;"]);
+    L.push(['músculo isolado', "aplicarVis(); const alvo = [...isolado].find(n => MESH[n]);", "aplicarVis(); isolado.forEach(n => { if (MESH[n]) MESH[n].material.color.set('\\x23" + (claro ? "a8382e" : "ffa64d") + "'); }); const alvo = [...isolado].find(n => MESH[n]);"]);
+    if (!claro) L.push(['marcas de origem e inserção', "color: e.t === 'origem' ? '#f0655a' : '#5c9dff', roughness: 0.5, emissive: e.t === 'origem' ? '#5a0c08' : '#08214a'", 'color: e.t === \'origem\' ? \'\\x23ff2438\' : \'\\x231668ff\', roughness: 0.5, emissive: e.t === \'origem\' ? \'\\x236b0010\' : \'\\x23062a80\'']);
     return L;
   }
   function veste(src) {

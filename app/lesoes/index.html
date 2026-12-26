@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-pag="lesoes">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lesões · Cinesiomecânica</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0b1118">
+<script src="/app/visual/paginas.js?v=1"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <style>
@@ -106,6 +107,7 @@ body.cheia #palco{height:72vh}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 <script type="importmap">{"imports":{"three":"/app/lib/three.module.js","three/addons/":"/app/lib/addons/"}}</script>
+<link rel="stylesheet" href="/app/visual/paginas.css?v=1">
 </head>
 <body>
 <header class="top">
@@ -156,8 +158,8 @@ try {
     let { data, error } = await sb.storage.from('conteudo').download('lesoes-v7.js');
     if (error || !data) ({ data, error } = await sb.storage.from('conteudo').download('lesoes-v6.js'));
     if (error) throw error;
-    const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/javascript' }));
-    await import(url); URL.revokeObjectURL(url);
+    const url = URL.createObjectURL(new Blob([window.__PAG ? __PAG.texto(await data.text(), 'lesao') : await data.text()], { type: 'text/javascript' }));
+    await import(url); URL.revokeObjectURL(url); window.__PAG && __PAG.botao(document.getElementById('regiao'));
   }
 } catch (e) { console.error(e); aviso('<b>Não foi possível carregar as lesões</b><span>Verifique sua conexão e tente de novo.</span><br><a href="/app/" style="color:#2fd3c6;font-size:13px">Voltar para o atlas</a>'); }
 </script>

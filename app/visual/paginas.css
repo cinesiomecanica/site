@@ -103,3 +103,5 @@ html[data-visual=vidro][data-pag=musculo]{--or:#ffb07a;--red:#ff8a7a;--blue:#7db
 [data-visual][data-pag=musculo] .op.certa{background:color-mix(in srgb,var(--certo) 18%,var(--v1));border-color:var(--certo)}[data-visual][data-pag=musculo] .op.errada{background:color-mix(in srgb,var(--errado) 18%,var(--v1));border-color:var(--errado)}[data-visual][data-pag=musculo] .veredito.n{color:var(--errado)}
 [data-visual][data-pag=musculo] .grande{font-weight:300;letter-spacing:-.05em}
 [data-visual][data-pag=musculo] .seg small{opacity:1!important}
+/* o botão não aumenta o cabeçalho do Músculo do dia */
+[data-pag=musculo] #bVisual{margin-block:-6px}

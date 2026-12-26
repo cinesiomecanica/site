@@ -2023,7 +2023,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
     if (S.fer.has('q')) for (const [l] of LADOS) {
       const o = F.q[l], a = mk['asis_' + l].p, p = mk['pat_' + l].p, t = mk['tt_' + l].p, q = anguloQ(l);
       liga(o.c1, a, p); liga(o.c2, p, t); liga(o.ext, p, p.clone().add(p.clone().sub(a).normalize().multiplyScalar(0.13))); [a, p, t].forEach((v, i) => o.pts[i].position.copy(v));
-      L.q[l] = { a: q, n: S.q0 ? S.q0[l] : q }; rot.push({ p, t: 'Q ' + Math.round(q) + '°', c: '#ffd43b' });
+      L.q[l] = { a: q, n: S.q0 ? S.q0[l] : q }; rot.push({ p, t: 'Q ' + Math.round(q) + '°', c: '#ffd43b', q: 1 });
     }
     if (S.rotExtra) rot.push(...S.rotExtra(S.ang, S.mk));
     S.leit = L; S.rot = rot;
@@ -2034,6 +2034,7 @@ vec3 fibRot(vec3 v, vec3 ax, float sn, float cs) { return v * cs + cross(ax, v) 
   const _r = new V3();
   function rotulos() {
     const el = $('rot'); if (!S.rot || el.dataset.de !== 'pose') return;
+    { const Q = S.rot.filter(r => r.q); if (Q.length === 2) { const [a, b] = Q.map(r => new V3().copy(r.p).project(cam).x); Q[0].esq = a < b; Q[1].esq = a >= b; } }   // ângulo Q: uma etiqueta de cada lado do corpo
     let xa = 1e9, xb = -1e9;   // rótulos "fora": vão para a margem do corpo, ligados à articulação por uma linha fina
     if (S.rot.some(r => r.fora) && S.mk) for (const m of Object.values(S.mk)) { if (!m || !m.p) continue; _r.copy(m.p).project(cam); const x = (_r.x + 1) / 2 * innerWidth; if (x < xa) xa = x; if (x > xb) xb = x; }
     S.rot.forEach((r, i) => {
